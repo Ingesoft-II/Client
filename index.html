@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Killer Protocol · Matchmaking</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header><p class="eyebrow">KILLER PROTOCOL</p><h1>Matchmaking</h1><p>Entra a la cola, consulta tu ticket y cancélalo cuando quieras.</p></header>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <section id="login-panel" class="panel">
+      <h2>Iniciar sesión</h2>
+      <form id="login-form">
+        <label>Correo<input name="email" type="email" required autocomplete="username" value="player1@killerprotocol.com"></label>
+        <label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit">Entrar</button>
+      </form>
+    </section>
+    <section id="app-panel" class="panel" hidden>
+      <div class="row"><h2>Tus tickets</h2><button id="logout" class="secondary">Cerrar sesión</button></div>
+      <form id="queue-form" class="queue-form">
+        <label>Modo<select name="mode"><option value="arcade">Arcade</option><option value="ranked">Ranked</option></select></label>
+        <label>Jugadores (uno por línea)<textarea name="players" rows="3" required>player-1</textarea></label>
+        <label>Región<input name="region" required value="sa-east"></label>
+        <label>Latencia (ms)<input name="latencyMs" type="number" min="0" value="38" required></label>
+        <button type="submit">Buscar partida</button>
+      </form>
+      <div class="row list-heading"><h3>Tickets</h3><button id="refresh" class="secondary">Actualizar</button></div>
+      <p id="loading" hidden>Cargando…</p><p id="empty" hidden>Aún no tienes tickets.</p>
+      <ul id="tickets" class="tickets"></ul>
+      <section id="detail" class="detail" hidden><h3>Detalle del ticket</h3><pre></pre><button id="cancel" class="danger">Cancelar ticket</button></section>
+    </section>
+    <footer>La sesión se conserva en memoria y se elimina al recargar la página.</footer>
+  </main>
+</body>
+</html>
