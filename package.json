@@ -1,0 +1,21 @@
+{
+  "name": "killer-protocol-matchmaking-client",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Cliente web estático para el microservicio Matchmaking",
+  "scripts": {
+    "start": "python -m http.server 5173",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^3.2.4",
+    "msw": "^3.0.0",
+    "vitest": "^3.2.4"
+  }
+}
