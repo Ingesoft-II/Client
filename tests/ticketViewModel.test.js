@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError } from "../api.js";
 import { buildTicketPayload, createTicketsStore, parsePlayerIds } from "../ticketViewModel.js";
+import { http, HttpResponse } from "msw";
+import { ApiError, MatchmakingApi } from "../api.js";
+import { server } from "./server.js";
 
 const makeApi = (overrides = {}) => ({
   listTickets: vi.fn().mockResolvedValue([]),
@@ -107,5 +109,40 @@ describe("helpers del formulario", () => {
   it("buildTicketPayload convierte la latencia a número", () => {
     expect(buildTicketPayload({ players: "x", region: "us", latencyMs: "25" }))
       .toEqual({ playerIds: ["x"], region: "us", latencyMs: 25 });
+  });
+});
+
+describe("Jugador casual sin acceso a clasificatoria", () => {
+  it("al entrar a la cola ranked recibe 403 y no queda incluido en la cola", async () => {
+    const BASE = "http://localhost:8082";
+    let rankedCalls = 0;
+    let listCalls = 0;
+    server.use(
+      http.post(`${BASE}/api/matchmaking/tickets/ranked`, () => {
+        rankedCalls += 1;
+        return HttpResponse.json({ error: "forbidden" }, { status: 403 });
+      }),
+      http.get(`${BASE}/api/matchmaking/tickets`, () => {
+        listCalls += 1;
+        return HttpResponse.json([]);
+      })
+    );
+    const onUnauthorized = vi.fn();
+    const api = new MatchmakingApi(BASE, onUnauthorized);
+    api.setToken("jwt-casual");
+    const store = createTicketsStore(api);
+
+    await store.createTicket({ mode: "ranked", players: "p1", region: "sa-east", latencyMs: "38" });
+
+    expect(rankedCalls).toBe(1);                       // sí lo intentó
+    expect(store.getState().notice).toEqual({
+      message: "Tu rol no tiene permiso para esta operación.",
+      kind: "error"
+    });
+    expect(store.getState().selected).toBeNull();      // no se creó ni seleccionó ticket
+    expect(store.getState().tickets).toEqual([]);      // la lista no cambió
+    expect(listCalls).toBe(0);                         // no se recargó como si hubiera éxito
+    expect(onUnauthorized).not.toHaveBeenCalled();     // 403 ≠ sesión vencida
+    expect(api.token).toBe("jwt-casual");              // la sesión sigue activa
   });
 });
