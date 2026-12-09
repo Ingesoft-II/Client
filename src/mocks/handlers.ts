@@ -1,0 +1,477 @@
+import { http, HttpResponse } from 'msw'
+import type {
+  AccountMe,
+  ApplySanctionResponse,
+  AuthResponse,
+  CatalogItem,
+  CreateReportResponse,
+  CreateTicketRequest,
+  GoogleAuthRequest,
+  GoogleAuthResponse,
+  InventoryItem,
+  MatchDetail,
+  MatchSummary,
+  PlayerProgress,
+  PurchaseRequest,
+  PurchaseResponse,
+  PublicPlayer,
+  ReportDetail,
+  TicketResponse,
+  TwoFactorVerifyRequest
+} from '../api/types'
+
+const BASE = 'http://localhost:8080'
+const API = '/api/v1'
+
+let mockPlayer: AccountMe | null = null
+
+export function resetMockState() {
+  mockPlayer = null
+}
+
+export function setMockPlayer(player: AccountMe | null) {
+  mockPlayer = player
+}
+
+const googleHandlers = [
+  http.post(`${BASE}${API}/auth/google`, async ({ request }) => {
+    const body = (await request.json()) as GoogleAuthRequest
+    if (!body.idToken) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Bad Request',
+          status: 400,
+          detail: 'idToken es requerido'
+        },
+        { status: 400 }
+      )
+    }
+    const response: GoogleAuthResponse = {
+      challengeId: 'c-1',
+      channel: 'EMAIL',
+      expiresInSec: 300
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.post(`${BASE}${API}/auth/2fa/verify`, async ({ request }) => {
+    const body = (await request.json()) as TwoFactorVerifyRequest
+    if (body.code !== '123456') {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Código incorrecto'
+        },
+        { status: 401 }
+      )
+    }
+    const response: AuthResponse = {
+      accessToken: 'mock-access-token',
+      refreshToken: 'mock-refresh-token',
+      expiresInSec: 900,
+      player: {
+        playerId: 'p-1',
+        displayName: 'TestPlayer',
+        roles: ['PLAYER']
+      }
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.post(`${BASE}${API}/auth/refresh`, async ({ request }) => {
+    const body = (await request.json()) as { refreshToken: string }
+    if (!body.refreshToken) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Bad Request',
+          status: 400,
+          detail: 'refreshToken es requerido'
+        },
+        { status: 400 }
+      )
+    }
+    const response: AuthResponse = {
+      accessToken: 'new-mock-access-token',
+      refreshToken: 'new-mock-refresh-token',
+      expiresInSec: 900,
+      player: {
+        playerId: 'p-1',
+        displayName: 'TestPlayer',
+        roles: ['PLAYER']
+      }
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.post(`${BASE}${API}/auth/logout`, () => {
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.get(`${BASE}${API}/accounts/me`, ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth || !auth.startsWith('Bearer ')) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    if (mockPlayer) {
+      return HttpResponse.json(mockPlayer)
+    }
+    const response: AccountMe = {
+      playerId: 'p-1',
+      email: 'test@example.com',
+      displayName: 'TestPlayer',
+      roles: ['PLAYER'],
+      status: 'ACTIVE',
+      createdAt: '2026-01-01T00:00:00Z'
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.get(`${BASE}${API}/accounts/public`, ({ request }) => {
+    const url = new URL(request.url)
+    const ids = url.searchParams.get('ids')?.split(',') ?? []
+    const players: PublicPlayer[] = ids.map((id) => ({
+      playerId: id,
+      displayName: `Player ${id}`
+    }))
+    return HttpResponse.json(players)
+  })
+]
+
+const matchmakingHandlers = [
+  http.post(`${BASE}${API}/matchmaking/tickets`, async ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const body = (await request.json()) as CreateTicketRequest
+    const response: TicketResponse = {
+      ticketId: 't-1',
+      state: 'WAITING',
+      mode: body.mode,
+      region: body.region,
+      createdAt: new Date().toISOString(),
+      partidaId: null,
+      server: null
+    }
+    return HttpResponse.json(response, { status: 202 })
+  }),
+
+  http.get(`${BASE}${API}/matchmaking/tickets/:ticketId`, ({ params }) => {
+    const { ticketId } = params
+    const response: TicketResponse = {
+      ticketId: ticketId as string,
+      state: 'WAITING',
+      mode: 'RANKED',
+      region: 'sa-east',
+      createdAt: new Date().toISOString(),
+      partidaId: null,
+      server: null
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.delete(`${BASE}${API}/matchmaking/tickets/:ticketId`, () => {
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.get(`${BASE}${API}/matchmaking/players/me/active-match`, ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    return HttpResponse.json(
+      {
+        type: 'about:blank',
+        title: 'Not Found',
+        status: 404,
+        detail: 'No hay partida activa'
+      },
+      { status: 404 }
+    )
+  })
+]
+
+const progressHandlers = [
+  http.get(`${BASE}${API}/progress/me`, ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response: PlayerProgress = {
+      playerId: 'p-1',
+      rating: 1500,
+      level: 5,
+      xp: 2500,
+      stats: {
+        matches: 100,
+        wins: 60,
+        losses: 40,
+        kills: 1500,
+        deaths: 1200,
+        assists: 800,
+        winRate: 60,
+        kd: 1.25
+      }
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.get(`${BASE}${API}/progress/me/matches`, ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response = {
+      items: [] as MatchSummary[],
+      page: 0,
+      size: 20,
+      total: 0
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.get(`${BASE}${API}/progress/matches/:partidaId`, ({ params, request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response: MatchDetail = {
+      partidaId: params.partidaId as string,
+      mode: 'RANKED',
+      map: 'Bunker',
+      region: 'sa-east',
+      startedAt: '2026-01-01T12:00:00Z',
+      endedAt: '2026-01-01T12:30:00Z',
+      winner: 'A',
+      teamA: [],
+      teamB: []
+    }
+    return HttpResponse.json(response)
+  })
+]
+
+const shopHandlers = [
+  http.get(`${BASE}${API}/shop/catalog`, ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response = {
+      items: [] as CatalogItem[],
+      page: 0,
+      size: 20,
+      total: 0
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.get(`${BASE}${API}/shop/inventory`, ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response: InventoryItem[] = []
+    return HttpResponse.json(response)
+  }),
+
+  http.post(`${BASE}${API}/shop/purchases`, async ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const body = (await request.json()) as PurchaseRequest
+    const response: PurchaseResponse = {
+      purchaseId: 'pu-1',
+      status: 'COMPLETED',
+      itemId: body.itemId
+    }
+    return HttpResponse.json(response, { status: 201 })
+  })
+]
+
+const moderationHandlers = [
+  http.post(`${BASE}${API}/moderation/reports`, async ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    await request.json()
+    const response: CreateReportResponse = {
+      reportId: 'r-1',
+      status: 'OPEN'
+    }
+    return HttpResponse.json(response, { status: 201 })
+  }),
+
+  http.get(`${BASE}${API}/moderation/reports`, ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response = {
+      items: [] as ReportDetail[],
+      page: 0,
+      size: 20,
+      total: 0
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.get(`${BASE}${API}/moderation/reports/:reportId`, ({ params, request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response: ReportDetail = {
+      reportId: params.reportId as string,
+      reportedPlayerId: 'p-2',
+      reporterPlayerId: 'p-1',
+      partidaId: 'm-1',
+      category: 'CHEAT',
+      reason: 'Uso de aimbot',
+      status: 'OPEN',
+      createdAt: '2026-01-01T12:00:00Z',
+      evidence: {
+        antiCheatAlerts: [],
+        otherReportsCount: 0,
+        replayUrl: null
+      },
+      history: [],
+      suggestedSanction: null
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.post(`${BASE}${API}/moderation/reports/:reportId/sanction`, async ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    await request.json()
+    const response: ApplySanctionResponse = {
+      sanctionId: 's-1'
+    }
+    return HttpResponse.json(response, { status: 201 })
+  }),
+
+  http.post(`${BASE}${API}/moderation/reports/:reportId/dismiss`, async ({ request }) => {
+    await request.json()
+    return new HttpResponse(null, { status: 204 })
+  })
+]
+
+export const handlers = [
+  ...googleHandlers,
+  ...matchmakingHandlers,
+  ...progressHandlers,
+  ...shopHandlers,
+  ...moderationHandlers
+]

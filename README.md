@@ -1,26 +1,90 @@
-﻿# Client web (Prototipo 2)
+﻿# Killer Protocol — Cliente Web
 
-Cliente web estático para consumir el microservicio Matchmaking. La URL se configura en `config.js` (valor local por defecto: `http://localhost:8082`), se puede sobrescribir mediante `window.MATCHMAKING_API_URL` o con el parámetro `?api=` en la URL del cliente. El token JWT se conserva solo en memoria; cerrar sesión o recargar elimina la sesión.
+Cliente web (launcher) para el backend de microservicios de Killer Protocol. Construido con React 18, TypeScript y Vite.
 
-## Ejecutar en local
+## Requisitos
 
-1. Inicia el backend desde `Matchmaking-microservice` con `./mvnw spring-boot:run` (Windows: `mvnw.cmd spring-boot:run`). Está disponible en `http://localhost:8082`.
-2. Desde esta carpeta ejecuta `python -m http.server 5173`, o abre `index.html` con la extensión Live Server de VS Code (origen permitido por defecto: `http://localhost:5500`).
-3. Abre `http://localhost:5173` o `http://localhost:5500` e inicia sesión con una cuenta registrada en el backend.
+- Node.js 20 o superior
+- npm 10 o superior
 
-Para ejecutar ambos proyectos en la misma computadora, deja la configuración por defecto. Para usar otro backend, edita `apiBaseUrl` en `config.js` o abre, por ejemplo, `http://localhost:5173/?api=http%3A%2F%2F192.168.1.20%3A8082`. `localhost` siempre significa la computadora donde se abre el navegador. Si otra computadora de la red ejecuta el backend, sustituye `192.168.1.20` por la IP accesible de esa computadora y configura en el backend `CORS_ALLOWED_ORIGINS` con el origen exacto del cliente (por ejemplo, `http://192.168.1.10:5173`). El backend debe ser accesible por la red y su puerto 8082 no debe estar bloqueado por el firewall.
+## Instalación
 
-Las cuentas y tickets del backend se guardan en memoria y se pierden cuando se detiene o reinicia el proceso. Para registrar una cuenta de demostración en PowerShell, con el backend iniciado, ejecuta:
-
-```powershell
-$body = @{ playerId = "demo-player"; email = "demo@example.com"; password = "DemoPass123!"; role = "CASUAL" } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri http://localhost:8082/api/auth/register -ContentType "application/json" -Body $body
+```bash
+npm install
 ```
 
-## Flujo integrado
+## Variables de entorno
 
-Login (`POST /api/auth/login`), listado (`GET /api/matchmaking/tickets`), detalle (`GET /api/matchmaking/tickets/{id}`), creación arcade/ranked (`POST /api/matchmaking/tickets/{arcade|ranked}`) y cancelación (`DELETE /api/matchmaking/tickets/{id}`). Las operaciones protegidas envían `Authorization: Bearer <JWT>`. Un 401 lleva al formulario de login; un 403 muestra permiso insuficiente.
+Copia `.env.example` a `.env` y configura:
 
-## Arquitectura del cliente
+- `VITE_API_URL`: URL del API Gateway (por defecto: `http://localhost:8080`)
+- `VITE_GOOGLE_CLIENT_ID`: Client ID de Google Identity Services (opcional)
+- `VITE_DEV_LOGIN`: `true` para mostrar login por correo y tokens de pago de prueba
 
-`index.html` y `styles.css` presentan la interfaz; `app.js` coordina eventos, estado y renderizado; `api.js` contiene el cliente HTTP/repositorio (`MatchmakingApi`) que agrega el Bearer y mapea 401/403. Así la interfaz no ejecuta `fetch` directamente.
+## Desarrollo
+
+```bash
+npm run dev
+```
+
+La aplicación estará disponible en `http://localhost:5173`.
+
+## Scripts
+
+- `npm run dev`: Inicia el servidor de desarrollo
+- `npm run build`: Construye la aplicación para producción
+- `npm run preview`: Sirve la build de producción localmente
+- `npm test`: Ejecuta las pruebas con Vitest
+- `npm run test:watch`: Ejecuta las pruebas en modo watch
+- `npm run test:coverage`: Ejecuta las pruebas con cobertura
+- `npm run lint`: Ejecuta ESLint
+- `npm run lint:fix`: Corrige errores de ESLint automáticamente
+- `npm run format`: Formatea el código con Prettier
+
+## Estructura del proyecto
+
+```
+src/
+├── api/           # Capa de acceso a la API (única que conoce URLs y formatos)
+├── auth/          # Autenticación y autorización
+├── components/    # Componentes reutilizables
+├── i18n/          # Textos de la interfaz (español)
+├── mocks/         # Handlers MSW para pruebas
+├── pages/         # Páginas de la aplicación
+├── App.tsx        # Componente principal
+├── main.tsx       # Punto de entrada
+└── routes.tsx     # Definición de rutas
+```
+
+## Arquitectura
+
+- **Capa API aislada**: Solo `src/api` conoce las URLs y formatos del backend
+- **React Query**: Gestión de estado del servidor con caché y reintentos
+- **MSW**: Mock Service Worker para pruebas sin backend real
+- **CSS Modules**: Estilos encapsulados por componente (preparado para migración)
+
+## Pruebas
+
+El proyecto usa Vitest y MSW para probar la integración con la API:
+
+```bash
+npm test
+```
+
+Los handlers MSW simulan las respuestas del contrato `01-CONTRATOS-COMUNES.md`.
+
+## Despliegue
+
+```bash
+npm run build
+```
+
+Los archivos estáticos se generan en `dist/`. Sirve este directorio con nginx o cualquier servidor web estático.
+
+## Contrato
+
+Este cliente consume las APIs definidas en `contracts/01-CONTRATOS-COMUNES.md` a través del API Gateway.
+
+## Licencia
+
+Ver `LICENSE`.
