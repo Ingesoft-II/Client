@@ -9,8 +9,8 @@ import { createMatchmakingApi } from './api/matchmaking'
 import { createProgressApi } from './api/progress'
 import { createShopApi } from './api/shop'
 import { createModerationApi } from './api/moderation'
-import { createTokenStore } from './auth/tokenStore'
 import { AuthProvider } from './auth/AuthProvider'
+import { createTokenStore } from './auth/tokenStore'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
@@ -24,10 +24,10 @@ const queryClient = new QueryClient({
 })
 
 const tokenStore = createTokenStore()
+
 const http = createHttp({
   baseUrl: API_URL,
-  getAccessToken: tokenStore.getAccessToken,
-  getRefreshToken: tokenStore.getRefreshToken,
+  getRefreshToken: () => tokenStore.getRefreshToken(),
   onSessionExpired: () => {
     tokenStore.clear()
   }
@@ -45,7 +45,7 @@ export function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <AuthProvider http={http} authApi={authApi}>
+          <AuthProvider http={http} authApi={authApi} accountsApi={accountsApi}>
             <AppRoutes
               authApi={authApi}
               accountsApi={accountsApi}

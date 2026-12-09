@@ -35,7 +35,7 @@ export const es = {
     title: 'Iniciar sesión',
     googleButton: 'Continuar con Google',
     googleNotConfigured: 'Google Client ID no configurado. Usa el modo desarrollo.',
-    googleNotImplemented: 'Google Identity Services no implementado aún (H8.3).',
+    googleLoadFailed: 'No se pudo cargar Google. Inténtalo de nuevo.',
     devEmailLabel: 'Correo (modo desarrollo)',
     devEmailPlaceholder: 'correo@ejemplo.com',
     devButton: 'Entrar (dev)',
@@ -49,6 +49,7 @@ export const es = {
     submit: 'Verificar',
     resend: 'Reenviar código',
     expiresAt: 'El código caduca',
+    expired: 'El código caducó. Reenvía uno nuevo.',
     errorInvalid: 'Código incorrecto. Inténtalo de nuevo.',
     errorTooMany: 'Demasiados intentos. Espera antes de reintentar.',
     success: '¡Sesión iniciada!'

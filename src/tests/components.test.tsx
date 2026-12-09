@@ -33,7 +33,8 @@ describe('AppLayout', () => {
     isModerator: false,
     signIn: () => {},
     signOut: async () => {},
-    restoreSession: async () => false
+    restoreSession: async () => false,
+    refreshTokens: async () => false
   }
 
   it('no muestra la barra de navegación si no hay sesión', () => {

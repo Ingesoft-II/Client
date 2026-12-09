@@ -12,6 +12,7 @@ export interface AuthContextValue {
   }) => void
   signOut: () => Promise<void>
   restoreSession: () => Promise<boolean>
+  refreshTokens: () => Promise<boolean>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

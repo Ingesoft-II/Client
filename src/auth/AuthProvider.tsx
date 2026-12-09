@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AuthContext, type AuthContextValue } from './AuthContext'
 import { createTokenStore } from './tokenStore'
 import { es } from '../i18n/es'
-import type { PlayerInfo } from '../api/types'
+import type { AccountMe, AuthResponse, PlayerInfo } from '../api/types'
 
 export interface AuthProviderProps {
   children: React.ReactNode
@@ -11,14 +11,19 @@ export interface AuthProviderProps {
     refresh: () => Promise<string | null>
     tokens: {
       setAccessToken: (token: string | null) => void
+      getAccessToken: () => string | null
     }
   }
   authApi: {
     logout: (request: { refreshToken: string }) => Promise<void>
+    refresh: (request: { refreshToken: string }) => Promise<AuthResponse>
+  }
+  accountsApi: {
+    me: () => Promise<AccountMe>
   }
 }
 
-export function AuthProvider({ children, http, authApi }: AuthProviderProps) {
+export function AuthProvider({ children, http, authApi, accountsApi }: AuthProviderProps) {
   const [player, setPlayer] = useState<PlayerInfo | null>(null)
   const [initializing, setInitializing] = useState(true)
   const navigate = useNavigate()
@@ -47,22 +52,43 @@ export function AuthProvider({ children, http, authApi }: AuthProviderProps) {
     navigate('/login', { replace: true })
   }, [authApi, http, navigate, tokenStore])
 
+  const refreshTokens = useCallback(async (): Promise<boolean> => {
+    const refreshToken = tokenStore.getRefreshToken()
+    if (!refreshToken) return false
+    try {
+      const response = await authApi.refresh({ refreshToken })
+      http.tokens.setAccessToken(response.accessToken)
+      tokenStore.setRefreshToken(response.refreshToken)
+      setPlayer(response.player)
+      return true
+    } catch {
+      http.tokens.setAccessToken(null)
+      tokenStore.clear()
+      setPlayer(null)
+      navigate('/login', { replace: true })
+      return false
+    }
+  }, [authApi, http, navigate, tokenStore])
+
   const restoreSession = useCallback(async (): Promise<boolean> => {
     const refreshToken = tokenStore.getRefreshToken()
     if (!refreshToken) {
       setInitializing(false)
       return false
     }
-    const accessToken = await http.refresh()
-    if (!accessToken) {
-      tokenStore.clear()
-      setPlayer(null)
+    const refreshed = await refreshTokens()
+    if (!refreshed) {
       setInitializing(false)
       return false
     }
+    try {
+      const me = await accountsApi.me()
+      setPlayer({ playerId: me.playerId, displayName: me.displayName, roles: me.roles })
+    } catch {
+    }
     setInitializing(false)
     return true
-  }, [http, tokenStore])
+  }, [accountsApi, refreshTokens, tokenStore])
 
   useEffect(() => {
     void restoreSession()
@@ -75,9 +101,10 @@ export function AuthProvider({ children, http, authApi }: AuthProviderProps) {
       isModerator: player?.roles.includes('MODERATOR') ?? false,
       signIn,
       signOut,
-      restoreSession
+      restoreSession,
+      refreshTokens
     }),
-    [initializing, player, signIn, signOut, restoreSession]
+    [initializing, player, signIn, signOut, restoreSession, refreshTokens]
   )
 
   if (initializing) {

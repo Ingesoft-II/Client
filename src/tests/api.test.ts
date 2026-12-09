@@ -27,7 +27,6 @@ describe('Capa HTTP (http.ts)', () => {
 
     const httpClient = createHttp({
       baseUrl: BASE,
-      getAccessToken: () => null,
       getRefreshToken: () => null,
       onSessionExpired: () => {}
     })
@@ -68,25 +67,12 @@ describe('Capa HTTP (http.ts)', () => {
       })
     )
 
-    let currentToken: string | null = 'expired-token'
     const httpClient = createHttp({
       baseUrl: BASE,
-      getAccessToken: () => currentToken,
       getRefreshToken: () => 'valid-refresh',
       onSessionExpired: () => {}
     })
-
-    const originalRequest = httpClient.request
-    httpClient.request = async (path, options) => {
-      try {
-        return await originalRequest(path, options)
-      } catch (error) {
-        if ((error as ApiError).status === 401) {
-          currentToken = 'new-token'
-        }
-        throw error
-      }
-    }
+    httpClient.tokens.setAccessToken('expired-token')
 
     const result = await httpClient.request<{ data: string }>('/api/v1/protected')
 
@@ -122,20 +108,12 @@ describe('Capa HTTP (http.ts)', () => {
       })
     )
 
-    let currentToken: string | null = 'expired'
     const httpClient = createHttp({
       baseUrl: BASE,
-      getAccessToken: () => currentToken,
       getRefreshToken: () => 'valid-refresh',
       onSessionExpired: () => {}
     })
-
-    const originalRefresh = httpClient.refresh
-    httpClient.refresh = async () => {
-      const token = await originalRefresh()
-      if (token) currentToken = token
-      return token
-    }
+    httpClient.tokens.setAccessToken('expired')
 
     const promises = [
       httpClient.request('/api/v1/endpoint'),
@@ -157,7 +135,6 @@ describe('Capa HTTP (http.ts)', () => {
 
     const httpClient = createHttp({
       baseUrl: BASE,
-      getAccessToken: () => null,
       getRefreshToken: () => null,
       onSessionExpired: () => {}
     })
@@ -181,10 +158,10 @@ describe('Capa HTTP (http.ts)', () => {
     const onSessionExpired = vi.fn()
     const httpClient = createHttp({
       baseUrl: BASE,
-      getAccessToken: () => 'valid-token',
       getRefreshToken: () => 'valid-refresh',
       onSessionExpired
     })
+    httpClient.tokens.setAccessToken('valid-token')
 
     const error = (await httpClient.request('/api/v1/forbidden').catch((e) => e)) as ApiError
 
@@ -202,10 +179,10 @@ describe('Capa HTTP (http.ts)', () => {
 
     const httpClient = createHttp({
       baseUrl: BASE,
-      getAccessToken: () => 'token',
       getRefreshToken: () => 'refresh',
       onSessionExpired: () => {}
     })
+    httpClient.tokens.setAccessToken('token')
 
     const result = await httpClient.request('/api/v1/resource/123', { method: 'DELETE' })
 

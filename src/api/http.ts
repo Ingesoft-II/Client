@@ -47,7 +47,6 @@ export interface RequestOptions {
 
 export interface HttpConfig {
   baseUrl: string
-  getAccessToken: () => string | null
   getRefreshToken: () => string | null
   onSessionExpired: () => void
   refreshUrl?: string
@@ -74,10 +73,8 @@ export function createHttp(config: HttpConfig) {
     setAccessToken: (t: string | null) => {
       accessToken = t
     },
-    getRefreshToken: () => config.getRefreshToken(),
-    clear() {
+    clear: () => {
       accessToken = null
-      config.onSessionExpired()
     }
   }
 
@@ -85,7 +82,7 @@ export function createHttp(config: HttpConfig) {
     if (refreshPromise) return refreshPromise
 
     refreshPromise = (async () => {
-      const refreshToken = tokens.getRefreshToken()
+      const refreshToken = config.getRefreshToken()
       if (!refreshToken) return null
       try {
         const response = await doFetch(`${base}${refreshPath}`, {
@@ -163,6 +160,7 @@ export function createHttp(config: HttpConfig) {
       const newToken = await refresh()
       if (!newToken) {
         tokens.clear()
+        config.onSessionExpired()
         throw await parseError(response)
       }
       try {
@@ -172,6 +170,7 @@ export function createHttp(config: HttpConfig) {
       }
       if (response.status === 401) {
         tokens.clear()
+        config.onSessionExpired()
         throw await parseError(response)
       }
     }
