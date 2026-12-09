@@ -12,7 +12,7 @@ export function RequireRole({
   const { isModerator } = useAuth()
 
   if (role === 'MODERATOR' && !isModerator) {
-    return <Navigate to="/403" replace />
+    return <Navigate to="/lobby" replace />
   }
 
   return <>{children}</>

@@ -73,7 +73,7 @@ export function ModerationDetail({ moderationApi }: ModerationDetailProps) {
       await moderationApi.dismissReport(reportId, { reason })
       await queryClient.invalidateQueries({ queryKey: ['moderation'] })
       navigate('/moderation')
-    } catch (err) {
+    } catch {
       setError(es.errors.unknown)
     } finally {
       setSubmitting(false)

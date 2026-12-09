@@ -37,6 +37,7 @@ lerna-debug.log*
 .env
 .env.local
 .env.*.local
+env.properties
 
 # Misc
 stats.html

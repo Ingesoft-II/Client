@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AuthContext, type AuthContextValue } from './AuthContext'
 import { createTokenStore } from './tokenStore'
+import { es } from '../i18n/es'
 import type { PlayerInfo } from '../api/types'
 
 export interface AuthProviderProps {
@@ -80,7 +81,7 @@ export function AuthProvider({ children, http, authApi }: AuthProviderProps) {
   )
 
   if (initializing) {
-    return <div data-testid="auth-loading">Cargando sesión…</div>
+    return <div data-testid="auth-loading">{es.auth.loading}</div>
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

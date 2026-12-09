@@ -38,13 +38,12 @@ export function Login({ authApi }: LoginProps) {
   }
 
   const handleGoogleLogin = () => {
-    // TODO: 
     if (!GOOGLE_CLIENT_ID) {
-      setError('Google Client ID no configurado. Usa el modo desarrollo.')
+      setError(es.login.googleNotConfigured)
       return
     }
     // TODO:
-    alert('Google Identity Services no implementado aún (H8.3)')
+    setError(es.login.googleNotImplemented)
   }
 
   return (

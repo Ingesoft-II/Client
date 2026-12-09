@@ -15,7 +15,7 @@ npm install
 
 ## Variables de entorno
 
-Copia `.env.example` a `.env` y configura:
+Copia `env.properties.example` a `env.properties` y configura:
 
 - `VITE_API_URL`: URL del API Gateway (por defecto: `http://localhost:8080`)
 - `VITE_GOOGLE_CLIENT_ID`: Client ID de Google Identity Services (opcional)
@@ -61,7 +61,8 @@ src/
 - **Capa API aislada**: Solo `src/api` conoce las URLs y formatos del backend
 - **React Query**: Gestión de estado del servidor con caché y reintentos
 - **MSW**: Mock Service Worker para pruebas sin backend real
-- **CSS Modules**: Estilos encapsulados por componente (preparado para migración)
+- **CSS Modules**: Estilos encapsulados por componente
+- **Layout**: `AppLayout` con barra de navegación (CSS Modules)
 
 ## Pruebas
 
@@ -84,6 +85,15 @@ Los archivos estáticos se generan en `dist/`. Sirve este directorio con nginx o
 ## Contrato
 
 Este cliente consume las APIs definidas en `contracts/01-CONTRATOS-COMUNES.md` a través del API Gateway.
+
+## Estructura
+
+```
+contracts/        # Contratos vendorizados (01, 02) — SOLO LECTURA
+.env/             # Documentos del proyecto (plan, memoria PROGRESS.md, preguntas y cambios
+                 # al contrato) — entorno oculto, no versionado
+env.properties    # Variables de entorno (no versionado; ver env.properties.example)
+```
 
 ## Licencia
 

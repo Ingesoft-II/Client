@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { XpBar, xpForNextLevel, xpProgress } from '../components/XpBar'
 import { Pagination } from '../components/Pagination'
+import { AppLayout } from '../components/AppLayout'
+import { AuthContext, type AuthContextValue } from '../auth/AuthContext'
 
 describe('XpBar', () => {
   it('calcula la XP requerida para el siguiente nivel (100·nivel²)', () => {
@@ -19,7 +22,92 @@ describe('XpBar', () => {
   it('renderiza la barra de XP', () => {
     render(<XpBar level={3} xp={500} />)
     expect(screen.getByRole('progressbar')).toBeInTheDocument()
-    expect(screen.getByText(/Nivel 3/)).toBeInTheDocument()
+    expect(screen.getByText(/Nivel\s+3/)).toBeInTheDocument()
+  })
+})
+
+describe('AppLayout', () => {
+  const baseAuth: AuthContextValue = {
+    player: null,
+    isAuthenticated: false,
+    isModerator: false,
+    signIn: () => {},
+    signOut: async () => {},
+    restoreSession: async () => false
+  }
+
+  it('no muestra la barra de navegación si no hay sesión', () => {
+    render(
+      <AuthContext.Provider value={baseAuth}>
+        <MemoryRouter>
+          <AppLayout>
+            <div>contenido</div>
+          </AppLayout>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+    expect(screen.queryByLabelText('Navegación principal')).not.toBeInTheDocument()
+    expect(screen.getByText('contenido')).toBeInTheDocument()
+  })
+
+  it('muestra la navegación y el nombre del jugador si hay sesión', () => {
+    render(
+      <AuthContext.Provider
+        value={{
+          ...baseAuth,
+          player: { playerId: 'p-1', displayName: 'Kouzou', roles: ['PLAYER'] },
+          isAuthenticated: true
+        }}
+      >
+        <MemoryRouter>
+          <AppLayout>
+            <div>contenido</div>
+          </AppLayout>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+    expect(screen.getByLabelText('Navegación principal')).toBeInTheDocument()
+    expect(screen.getByText('Kouzou')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Lobby' })).toBeInTheDocument()
+  })
+
+  it('oculta el enlace de moderación si el jugador no es MODERATOR', () => {
+    render(
+      <AuthContext.Provider
+        value={{
+          ...baseAuth,
+          player: { playerId: 'p-1', displayName: 'Kouzou', roles: ['PLAYER'] },
+          isAuthenticated: true
+        }}
+      >
+        <MemoryRouter>
+          <AppLayout>
+            <div>contenido</div>
+          </AppLayout>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+    expect(screen.queryByRole('link', { name: 'Moderación' })).not.toBeInTheDocument()
+  })
+
+  it('muestra el enlace de moderación si el jugador es MODERATOR', () => {
+    render(
+      <AuthContext.Provider
+        value={{
+          ...baseAuth,
+          player: { playerId: 'p-1', displayName: 'Mod', roles: ['PLAYER', 'MODERATOR'] },
+          isAuthenticated: true,
+          isModerator: true
+        }}
+      >
+        <MemoryRouter>
+          <AppLayout>
+            <div>contenido</div>
+          </AppLayout>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+    expect(screen.getByRole('link', { name: 'Moderación' })).toBeInTheDocument()
   })
 })
 

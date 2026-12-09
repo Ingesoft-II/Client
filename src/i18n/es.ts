@@ -10,7 +10,11 @@ export const es = {
     shop: 'Tienda',
     inventory: 'Inventario',
     moderation: 'Moderación',
-    logout: 'Cerrar sesión'
+    logout: 'Cerrar sesión',
+    ariaLabel: 'Navegación principal'
+  },
+  auth: {
+    loading: 'Cargando sesión…'
   },
   common: {
     loading: 'Cargando…',
@@ -30,6 +34,8 @@ export const es = {
   login: {
     title: 'Iniciar sesión',
     googleButton: 'Continuar con Google',
+    googleNotConfigured: 'Google Client ID no configurado. Usa el modo desarrollo.',
+    googleNotImplemented: 'Google Identity Services no implementado aún (H8.3).',
     devEmailLabel: 'Correo (modo desarrollo)',
     devEmailPlaceholder: 'correo@ejemplo.com',
     devButton: 'Entrar (dev)',
