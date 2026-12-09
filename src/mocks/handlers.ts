@@ -12,6 +12,7 @@ import type {
   MatchDetail,
   MatchSummary,
   PlayerProgress,
+  PublicPlayerProgress,
   PurchaseRequest,
   PurchaseResponse,
   PublicPlayer,
@@ -252,6 +253,37 @@ const progressHandlers = [
     return HttpResponse.json(response)
   }),
 
+  http.get(`${BASE}${API}/progress/players/:playerId`, ({ params, request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response: PublicPlayerProgress = {
+      playerId: params.playerId as string,
+      rating: 1200,
+      level: 3,
+      stats: {
+        matches: 50,
+        wins: 25,
+        losses: 25,
+        kills: 500,
+        deaths: 400,
+        assists: 200,
+        winRate: 50,
+        kd: 1.25
+      }
+    }
+    return HttpResponse.json(response)
+  }),
+
   http.get(`${BASE}${API}/progress/me/matches`, ({ request }) => {
     const auth = request.headers.get('authorization')
     if (!auth) {
@@ -362,6 +394,45 @@ const shopHandlers = [
       itemId: body.itemId
     }
     return HttpResponse.json(response, { status: 201 })
+  }),
+
+  http.get(`${BASE}${API}/shop/purchases`, ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response = {
+      items: [] as PurchaseResponse[],
+      page: 0,
+      size: 20,
+      total: 0
+    }
+    return HttpResponse.json(response)
+  }),
+
+  http.put(`${BASE}${API}/shop/inventory/equipped`, async ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    await request.json()
+    return new HttpResponse(null, { status: 204 })
   })
 ]
 
@@ -385,6 +456,28 @@ const moderationHandlers = [
       status: 'OPEN'
     }
     return HttpResponse.json(response, { status: 201 })
+  }),
+
+  http.get(`${BASE}${API}/moderation/reports/mine`, ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
+    const response = {
+      items: [] as ReportDetail[],
+      page: 0,
+      size: 20,
+      total: 0
+    }
+    return HttpResponse.json(response)
   }),
 
   http.get(`${BASE}${API}/moderation/reports`, ({ request }) => {
@@ -463,6 +556,18 @@ const moderationHandlers = [
   }),
 
   http.post(`${BASE}${API}/moderation/reports/:reportId/dismiss`, async ({ request }) => {
+    const auth = request.headers.get('authorization')
+    if (!auth) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Token no proporcionado'
+        },
+        { status: 401 }
+      )
+    }
     await request.json()
     return new HttpResponse(null, { status: 204 })
   })

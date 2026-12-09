@@ -43,6 +43,7 @@ export const es = {
   },
   twoFactor: {
     title: 'Verificación en dos pasos',
+    emailSent: 'Se envió un código a',
     codeLabel: 'Código de 6 dígitos',
     codePlaceholder: '000000',
     submit: 'Verificar',

@@ -80,7 +80,7 @@ export function TwoFactor({ authApi }: TwoFactorProps) {
   return (
     <div className="page two-factor-page">
       <h1>{es.twoFactor.title}</h1>
-      <p>Se envió un código a {email}</p>
+      <p>{es.twoFactor.emailSent} {email}</p>
 
       <form onSubmit={handleVerify}>
         <label>
