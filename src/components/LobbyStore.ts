@@ -1,41 +1,66 @@
 import type { MatchmakingApi } from '../api/matchmaking'
-import type {
-  ActiveMatchResponse,
-  CreateTicketRequest,
-  GameMode,
-  Region,
-  TicketResponse
-} from '../api/types'
+import type { ActiveMatchResponse, CreateTicketRequest, TicketResponse } from '../api/types'
 
 export type LobbyState = 'IDLE' | 'SEARCHING' | 'MATCHED' | 'CANCELLED' | 'EXPIRED'
+
+export type LobbyNotice = 'MATCHED' | 'CANCELLED' | 'EXPIRED'
 
 export interface LobbyStoreState {
   lobbyState: LobbyState
   ticket: TicketResponse | null
   elapsedSec: number
+  notice: LobbyNotice | null
   unstableConnection: boolean
   activeMatch: ActiveMatchResponse | null
   error: string | null
 }
 
+export interface LobbySearchRequest {
+  members?: string[]
+  mode: CreateTicketRequest['mode']
+  region: CreateTicketRequest['region']
+  latencyMs: number
+}
+
+export interface LobbyTimer {
+  setInterval: (fn: () => void, ms: number) => unknown
+  clearInterval: (id: unknown) => void
+}
+
 export interface LobbyStore {
   getState: () => LobbyStoreState
   subscribe: (listener: (state: LobbyStoreState) => void) => () => void
-  startSearch: (request: Omit<CreateTicketRequest, 'members'> & { members?: string[] }) => Promise<void>
+  startSearch: (request: LobbySearchRequest) => Promise<void>
   cancelSearch: () => Promise<void>
   checkActiveMatch: () => Promise<void>
+  clearActiveMatch: () => void
   reset: () => void
   dispose: () => void
 }
 
-const POLL_INTERVAL_MS = 1500
-const UNSTABLE_POLL_INTERVAL_MS = 3000
-const UNSTABLE_THRESHOLD = 3
+export interface LobbyStoreOptions {
+  pollIntervalMs?: number
+  unstablePollIntervalMs?: number
+  unstableThreshold?: number
+  timer?: LobbyTimer
+}
+
+const DEFAULT_POLL_INTERVAL_MS = 1500
+const DEFAULT_UNSTABLE_POLL_INTERVAL_MS = 3000
+const DEFAULT_UNSTABLE_THRESHOLD = 3
+const DEFAULT_ELAPSED_INTERVAL_MS = 1000
+const DEFAULT_MEMBERS: string[] = ['p-1']
+
+const realTimer: LobbyTimer = {
+  setInterval: (fn, ms) => setInterval(fn, ms),
+  clearInterval: (id) => clearInterval(id as number)
+}
 
 const initialState = (): LobbyStoreState => ({
   lobbyState: 'IDLE',
   ticket: null,
   elapsedSec: 0,
+  notice: null,
   unstableConnection: false,
   activeMatch: null,
   error: null
@@ -43,18 +68,22 @@ const initialState = (): LobbyStoreState => ({
 
 export function createLobbyStore(
   api: Pick<MatchmakingApi, 'createTicket' | 'getTicket' | 'cancelTicket' | 'getActiveMatch'>,
-  timerImpl: {
-    setInterval: (fn: () => void, ms: number) => ReturnType<typeof setInterval>
-    clearInterval: (id: ReturnType<typeof setInterval>) => void
-  } = { setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (id) => clearInterval(id) }
+  options: LobbyStoreOptions = {}
 ): LobbyStore {
+  const {
+    pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+    unstablePollIntervalMs = DEFAULT_UNSTABLE_POLL_INTERVAL_MS,
+    unstableThreshold = DEFAULT_UNSTABLE_THRESHOLD,
+    timer = realTimer
+  } = options
+
   let state = initialState()
   const listeners = new Set<(state: LobbyStoreState) => void>()
 
-  let pollTimer: ReturnType<typeof setInterval> | null = null
-  let elapsedTimer: ReturnType<typeof setInterval> | null = null
-  let pollInterval = POLL_INTERVAL_MS
+  let pollTimer: unknown = null
+  let elapsedTimer: unknown = null
   let consecutiveErrors = 0
+  let disposed = false
 
   const setState = (patch: Partial<LobbyStoreState>) => {
     state = { ...state, ...patch }
@@ -63,141 +92,203 @@ export function createLobbyStore(
 
   const stopTimers = () => {
     if (pollTimer !== null) {
-      timerImpl.clearInterval(pollTimer)
+      timer.clearInterval(pollTimer)
       pollTimer = null
     }
     if (elapsedTimer !== null) {
-      timerImpl.clearInterval(elapsedTimer)
+      timer.clearInterval(elapsedTimer)
       elapsedTimer = null
     }
   }
 
   const startPolling = () => {
     stopTimers()
-    pollInterval = state.unstableConnection ? UNSTABLE_POLL_INTERVAL_MS : POLL_INTERVAL_MS
-
-    elapsedTimer = timerImpl.setInterval(() => {
+    elapsedTimer = timer.setInterval(() => {
       setState({ elapsedSec: state.elapsedSec + 1 })
-    }, 1000)
+    }, DEFAULT_ELAPSED_INTERVAL_MS)
+    schedulePoll()
+  }
 
-    pollTimer = timerImpl.setInterval(() => {
+  const schedulePoll = () => {
+    if (pollTimer !== null) return
+    const interval = state.unstableConnection ? unstablePollIntervalMs : pollIntervalMs
+    pollTimer = timer.setInterval(() => {
       void pollTicket()
-    }, pollInterval)
+    }, interval)
+  }
+
+  const reschedulePoll = () => {
+    if (pollTimer === null) return
+    timer.clearInterval(pollTimer)
+    pollTimer = null
+    schedulePoll()
+  }
+
+  async function loadMatchDetails(partidaId: string | null): Promise<void> {
+    if (partidaId === null || disposed) return
+    try {
+      const activeMatch = await api.getActiveMatch()
+      if (disposed) return
+      setState({ activeMatch })
+    } catch {
+    }
   }
 
   async function pollTicket() {
-    if (state.lobbyState !== 'SEARCHING' || !state.ticket) return
+    if (disposed || state.lobbyState !== 'SEARCHING' || state.ticket === null) return
+    const ticketId = state.ticket.ticketId
+    let ticket: TicketResponse
     try {
-      const ticket = await api.getTicket(state.ticket.ticketId)
-      consecutiveErrors = 0
-      if (state.unstableConnection) {
-        setState({ unstableConnection: false })
-        startPolling()
-      }
-      switch (ticket.state) {
-        case 'MATCHED':
-          stopTimers()
-          setState({ lobbyState: 'MATCHED', ticket })
-          break
-        case 'EXPIRED':
-          stopTimers()
-          setState({ lobbyState: 'EXPIRED', ticket })
-          break
-        case 'CANCELLED':
-          stopTimers()
-          setState({ lobbyState: 'CANCELLED', ticket })
-          break
-        default:
-          setState({ ticket })
-      }
+      ticket = await api.getTicket(ticketId)
     } catch {
       consecutiveErrors += 1
-      if (consecutiveErrors >= UNSTABLE_THRESHOLD && !state.unstableConnection) {
+      if (consecutiveErrors >= unstableThreshold && !state.unstableConnection) {
         setState({ unstableConnection: true })
-        startPolling()
+        reschedulePoll()
       }
+      return
+    }
+
+    consecutiveErrors = 0
+    if (state.unstableConnection) {
+      setState({ unstableConnection: false })
+      reschedulePoll()
+    }
+    if (disposed || state.lobbyState !== 'SEARCHING' || state.ticket.ticketId !== ticketId) return
+
+    switch (ticket.state) {
+      case 'MATCHED':
+        stopTimers()
+        setState({ lobbyState: 'MATCHED', ticket, notice: 'MATCHED' })
+        void loadMatchDetails(ticket.partidaId)
+        break
+      case 'EXPIRED':
+        stopTimers()
+        setState({ lobbyState: 'EXPIRED', ticket, notice: 'EXPIRED' })
+        break
+      case 'CANCELLED':
+        stopTimers()
+        setState({ lobbyState: 'CANCELLED', ticket, notice: 'CANCELLED' })
+        break
+      default:
+        setState({ ticket })
     }
   }
 
   return {
     getState: () => state,
+
     subscribe(listener) {
       listeners.add(listener)
-      return () => listeners.delete(listener)
+      return () => {
+        listeners.delete(listener)
+      }
     },
 
     async startSearch(request) {
-      if (state.lobbyState === 'SEARCHING') return
-      const members = request.members ?? []
+      if (disposed || state.lobbyState !== 'IDLE') return
+      const members = request.members ?? DEFAULT_MEMBERS
+      let ticket: TicketResponse
       try {
-        const ticket = await api.createTicket({
+        ticket = await api.createTicket({
           members,
-          mode: request.mode as GameMode,
-          region: request.region as Region,
+          mode: request.mode,
+          region: request.region,
           latencyMs: request.latencyMs
         })
-        setState({
-          lobbyState: 'SEARCHING',
-          ticket,
-          elapsedSec: 0,
-          unstableConnection: false,
-          error: null
-        })
-        consecutiveErrors = 0
-        startPolling()
       } catch (error) {
+        if (disposed) return
         setState({
           lobbyState: 'IDLE',
-          error: error instanceof Error ? error.message : 'Error al iniciar la búsqueda'
+          error: error instanceof Error ? error.message : String(error)
         })
+        return
       }
+      if (disposed) return
+      consecutiveErrors = 0
+      setState({
+        lobbyState: 'SEARCHING',
+        ticket,
+        elapsedSec: 0,
+        notice: null,
+        unstableConnection: false,
+        error: null
+      })
+      startPolling()
     },
 
     async cancelSearch() {
-      if (!state.ticket || state.lobbyState !== 'SEARCHING') return
+      if (disposed || state.lobbyState !== 'SEARCHING' || state.ticket === null) return
+      const ticketId = state.ticket.ticketId
+      stopTimers()
+      let status: number | undefined
       try {
-        await api.cancelTicket(state.ticket.ticketId)
-        stopTimers()
-        setState({ lobbyState: 'CANCELLED', ticket: null })
+        await api.cancelTicket(ticketId)
       } catch (error) {
-        const status = (error as { status?: number })?.status
-        if (status === 409 && state.ticket) {
-          try {
-            const ticket = await api.getTicket(state.ticket.ticketId)
-            stopTimers()
-            setState({
-              lobbyState: ticket.state === 'MATCHED' ? 'MATCHED' : 'CANCELLED',
-              ticket
-            })
-          } catch {
-            stopTimers()
-            setState({ lobbyState: 'CANCELLED', ticket: null })
-          }
-        } else {
+        status = (error as { status?: number } | undefined)?.status
+        if (status !== 409) {
+          if (disposed) return
           setState({
-            error: error instanceof Error ? error.message : 'Error al cancelar la búsqueda'
+            lobbyState: 'SEARCHING',
+            error: error instanceof Error ? error.message : String(error)
           })
+          startPolling()
+          return
         }
       }
+
+      let ticket: TicketResponse | null = null
+      try {
+        ticket = await api.getTicket(ticketId)
+      } catch {
+        if (status === 409) ticket = null
+      }
+      if (disposed) return
+
+      if (ticket !== null && ticket.state === 'MATCHED') {
+        setState({ lobbyState: 'MATCHED', ticket, notice: 'MATCHED', error: null })
+        void loadMatchDetails(ticket.partidaId)
+        return
+      }
+      if (status === 409 && ticket !== null) {
+        stopTimers()
+        setState({
+          lobbyState: ticket.state === 'EXPIRED' ? 'EXPIRED' : 'CANCELLED',
+          ticket,
+          notice: ticket.state === 'EXPIRED' ? 'EXPIRED' : 'CANCELLED',
+          error: null
+        })
+        return
+      }
+      stopTimers()
+      setState({ lobbyState: 'CANCELLED', ticket: null, notice: 'CANCELLED', error: null })
     },
 
     async checkActiveMatch() {
       try {
         const activeMatch = await api.getActiveMatch()
+        if (disposed) return
         setState({ activeMatch })
       } catch {
+        if (disposed) return
         setState({ activeMatch: null })
       }
+    },
+
+    clearActiveMatch() {
+      setState({ activeMatch: null })
     },
 
     reset() {
       stopTimers()
       consecutiveErrors = 0
-      setState(initialState())
+      setState({ ...initialState(), activeMatch: state.activeMatch })
     },
 
     dispose() {
+      disposed = true
       stopTimers()
+      listeners.clear()
     }
   }
 }

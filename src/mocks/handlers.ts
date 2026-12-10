@@ -150,6 +150,12 @@ const googleHandlers = [
   })
 ]
 
+export const healthHandlers = [
+  http.get(`${BASE}/actuator/health`, () => {
+    return HttpResponse.json({ status: 'UP' })
+  })
+]
+
 const matchmakingHandlers = [
   http.post(`${BASE}${API}/matchmaking/tickets`, async ({ request }) => {
     const auth = request.headers.get('authorization')
@@ -574,6 +580,7 @@ const moderationHandlers = [
 ]
 
 export const handlers = [
+  ...healthHandlers,
   ...googleHandlers,
   ...matchmakingHandlers,
   ...progressHandlers,
