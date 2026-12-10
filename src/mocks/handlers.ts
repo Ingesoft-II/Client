@@ -19,12 +19,81 @@ import type {
   PurchaseResponse,
   PublicPlayer,
   ReportDetail,
+  ReportStatus,
+  SanctionType,
   TicketResponse,
   TwoFactorVerifyRequest
 } from '../api/types'
 
 const BASE = 'http://localhost:8080'
 const API = '/api/v1'
+
+function defaultModerationReports(): ReportDetail[] {
+  return [
+    {
+      reportId: 'r-1',
+      reportedPlayerId: 'p-6',
+      reporterPlayerId: 'p-1',
+      partidaId: 'm-77',
+      category: 'CHEAT',
+      reason: 'Uso de aimbot en la segunda ronda.',
+      status: 'OPEN',
+      createdAt: '2026-12-09T19:12:02Z',
+      evidence: {
+        antiCheatAlerts: [
+          {
+            alertId: 'a-1',
+            type: 'AIMBOT',
+            confidence: 0.93,
+            detectedAt: '2026-12-09T19:14:10Z'
+          }
+        ],
+        otherReportsCount: 2,
+        replayUrl: null
+      },
+      history: [
+        {
+          sanctionId: 's-0',
+          type: 'WARNING',
+          reason: 'Chat ofensivo',
+          appliedAt: '2026-11-20T18:30:00Z'
+        }
+      ],
+      suggestedSanction: { type: 'SUSPENSION', durationHours: 48 }
+    },
+    {
+      reportId: 'r-2',
+      reportedPlayerId: 'p-3',
+      reporterPlayerId: 'p-2',
+      partidaId: 'm-77',
+      category: 'ABUSIVE_CHAT',
+      reason: 'Insultos constantes en el chat de equipo.',
+      status: 'RESOLVED',
+      createdAt: '2026-12-08T17:40:00Z',
+      evidence: { antiCheatAlerts: [], otherReportsCount: 0, replayUrl: null },
+      history: [],
+      suggestedSanction: { type: 'WARNING', durationHours: null }
+    },
+    {
+      reportId: 'r-3',
+      reportedPlayerId: 'p-4',
+      reporterPlayerId: 'p-5',
+      partidaId: 'm-88',
+      category: 'GRIEFING',
+      reason: 'Destruia vehiculos aliados a proposito.',
+      status: 'DISMISSED',
+      createdAt: '2026-12-07T15:05:00Z',
+      evidence: { antiCheatAlerts: [], otherReportsCount: 1, replayUrl: null },
+      history: [],
+      suggestedSanction: null
+    }
+  ]
+}
+
+let mockReports: ReportDetail[] = defaultModerationReports()
+let mockResolvedReports: Set<string> = new Set()
+let mockSanctionCount = 1
+let mockModeratorToken = 'mock-moderator-token'
 
 let mockPlayer: AccountMe | null = null
 let mockSessionPlayerId: string | null = null
@@ -106,6 +175,9 @@ export function resetMockState() {
   mockMatchParticipants = new Set(['p-1', 'p-2'])
   mockReportedPairs = new Set()
   mockReportCount = 0
+  mockReports = defaultModerationReports()
+  mockResolvedReports = new Set()
+  mockSanctionCount = 1
   mockCatalog = defaultCatalog()
   mockInventory = [
     {
@@ -135,6 +207,18 @@ export function setMockReportedPairs(pairs: string[]) {
 
 export function setMockReportCount(count: number) {
   mockReportCount = count
+}
+
+export function setMockReports(reports: ReportDetail[]) {
+  mockReports = reports
+}
+
+export function setMockModeratorToken(token: string | null) {
+  mockModeratorToken = token ?? 'mock-moderator-token'
+}
+
+function isMockModeratorRequest(auth: string): boolean {
+  return auth === `Bearer ${mockModeratorToken}`
 }
 
 function problem(status: number, type: string, title: string, detail: string) {
@@ -777,114 +861,128 @@ const moderationHandlers = [
   http.get(`${BASE}${API}/moderation/reports/mine`, ({ request }) => {
     const auth = request.headers.get('authorization')
     if (!auth) {
-      return HttpResponse.json(
-        {
-          type: 'about:blank',
-          title: 'Unauthorized',
-          status: 401,
-          detail: 'Token no proporcionado'
-        },
-        { status: 401 }
-      )
+      return problem(401, 'about:blank', 'Unauthorized', 'Token no proporcionado')
     }
-    const response = {
-      items: [] as ReportDetail[],
-      page: 0,
-      size: 20,
-      total: 0
-    }
-    return HttpResponse.json(response)
+    const reporterId = mockSessionPlayerId ?? 'p-1'
+    const items = mockReports.filter((r) => r.reporterPlayerId === reporterId)
+    return HttpResponse.json({ items, page: 0, size: 20, total: items.length })
   }),
 
   http.get(`${BASE}${API}/moderation/reports`, ({ request }) => {
     const auth = request.headers.get('authorization')
     if (!auth) {
-      return HttpResponse.json(
-        {
-          type: 'about:blank',
-          title: 'Unauthorized',
-          status: 401,
-          detail: 'Token no proporcionado'
-        },
-        { status: 401 }
-      )
+      return problem(401, 'about:blank', 'Unauthorized', 'Token no proporcionado')
     }
-    const response = {
-      items: [] as ReportDetail[],
-      page: 0,
-      size: 20,
-      total: 0
+    const isModerator = isMockModeratorRequest(auth)
+    if (!isModerator) {
+      return problem(403, 'about:blank', 'Forbidden', 'Tu rol no tiene permiso para esta operación.')
     }
-    return HttpResponse.json(response)
+    const url = new URL(request.url)
+    const page = Number(url.searchParams.get('page') ?? '0')
+    const size = Math.min(Number(url.searchParams.get('size') ?? '20'), 100)
+    const status = url.searchParams.get('status') as ReportStatus | null
+    const reportedPlayerId = url.searchParams.get('reportedPlayerId')
+
+    let items = [...mockReports]
+    if (status) items = items.filter((r) => r.status === status)
+    if (reportedPlayerId) items = items.filter((r) => r.reportedPlayerId === reportedPlayerId)
+
+    const start = page * size
+    const pageItems = items.slice(start, start + size)
+    return HttpResponse.json({
+      items: pageItems,
+      page,
+      size,
+      total: items.length
+    })
   }),
 
   http.get(`${BASE}${API}/moderation/reports/:reportId`, ({ params, request }) => {
     const auth = request.headers.get('authorization')
     if (!auth) {
-      return HttpResponse.json(
-        {
-          type: 'about:blank',
-          title: 'Unauthorized',
-          status: 401,
-          detail: 'Token no proporcionado'
-        },
-        { status: 401 }
-      )
+      return problem(401, 'about:blank', 'Unauthorized', 'Token no proporcionado')
     }
-    const response: ReportDetail = {
-      reportId: params.reportId as string,
-      reportedPlayerId: 'p-2',
-      reporterPlayerId: 'p-1',
-      partidaId: 'm-1',
-      category: 'CHEAT',
-      reason: 'Uso de aimbot',
-      status: 'OPEN',
-      createdAt: '2026-01-01T12:00:00Z',
-      evidence: {
-        antiCheatAlerts: [],
-        otherReportsCount: 0,
-        replayUrl: null
-      },
-      history: [],
-      suggestedSanction: null
+    const isModerator = isMockModeratorRequest(auth)
+    if (!isModerator) {
+      return problem(403, 'about:blank', 'Forbidden', 'Tu rol no tiene permiso para esta operación.')
     }
-    return HttpResponse.json(response)
+    const report = mockReports.find((r) => r.reportId === params.reportId)
+    if (!report) {
+      return problem(404, 'about:blank', 'Not Found', 'No existe el reporte solicitado.')
+    }
+    return HttpResponse.json(report)
   }),
 
-  http.post(`${BASE}${API}/moderation/reports/:reportId/sanction`, async ({ request }) => {
+  http.post(`${BASE}${API}/moderation/reports/:reportId/sanction`, async ({ request, params }) => {
     const auth = request.headers.get('authorization')
     if (!auth) {
-      return HttpResponse.json(
-        {
-          type: 'about:blank',
-          title: 'Unauthorized',
-          status: 401,
-          detail: 'Token no proporcionado'
-        },
-        { status: 401 }
+      return problem(401, 'about:blank', 'Unauthorized', 'Token no proporcionado')
+    }
+    const isModerator = isMockModeratorRequest(auth)
+    if (!isModerator) {
+      return problem(403, 'about:blank', 'Forbidden', 'Tu rol no tiene permiso para esta operación.')
+    }
+    const reportId = params.reportId as string
+    const report = mockReports.find((r) => r.reportId === reportId)
+    if (!report) {
+      return problem(404, 'about:blank', 'Not Found', 'No existe el reporte solicitado.')
+    }
+    if (report.status !== 'OPEN') {
+      return problem(
+        409,
+        'https://killerprotocol.dev/problems/reporte-yá-resuelto',
+        'Conflicto',
+        'El reporte ya fue resuelto.'
       )
     }
-    await request.json()
-    const response: ApplySanctionResponse = {
-      sanctionId: 's-1'
+    const body = (await request.json()) as { type: SanctionType; durationHours: number | null; reason: string }
+    if (!body.type || !body.reason) {
+      return problem(
+        422,
+        'https://killerprotocol.dev/problems/sancion-invalida',
+        'Regla de negocio',
+        'El tipo y el motivo de la sanción son requeridos.'
+      )
     }
+    const sanctionId = `s-${mockSanctionCount++}`
+    report.status = 'RESOLVED'
+    mockResolvedReports.add(reportId)
+    const response: ApplySanctionResponse = { sanctionId }
     return HttpResponse.json(response, { status: 201 })
   }),
 
-  http.post(`${BASE}${API}/moderation/reports/:reportId/dismiss`, async ({ request }) => {
+  http.post(`${BASE}${API}/moderation/reports/:reportId/dismiss`, async ({ request, params }) => {
     const auth = request.headers.get('authorization')
     if (!auth) {
-      return HttpResponse.json(
-        {
-          type: 'about:blank',
-          title: 'Unauthorized',
-          status: 401,
-          detail: 'Token no proporcionado'
-        },
-        { status: 401 }
+      return problem(401, 'about:blank', 'Unauthorized', 'Token no proporcionado')
+    }
+    const isModerator = isMockModeratorRequest(auth)
+    if (!isModerator) {
+      return problem(403, 'about:blank', 'Forbidden', 'Tu rol no tiene permiso para esta operación.')
+    }
+    const reportId = params.reportId as string
+    const report = mockReports.find((r) => r.reportId === reportId)
+    if (!report) {
+      return problem(404, 'about:blank', 'Not Found', 'No existe el reporte solicitado.')
+    }
+    if (report.status !== 'OPEN') {
+      return problem(
+        409,
+        'https://killerprotocol.dev/problems/reporte-yá-resuelto',
+        'Conflicto',
+        'El reporte ya fue resuelto.'
       )
     }
-    await request.json()
+    const body = (await request.json()) as { reason: string }
+    if (!body.reason || body.reason.trim().length === 0) {
+      return problem(
+        422,
+        'https://killerprotocol.dev/problems/motivo-invalido',
+        'Regla de negocio',
+        'El motivo del descarte es requerido.'
+      )
+    }
+    report.status = 'DISMISSED'
     return new HttpResponse(null, { status: 204 })
   })
 ]
