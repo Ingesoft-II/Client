@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { es } from '../i18n/es'
 import { ReportDialog } from '../components/ReportDialog'
+import { Toasts, useToasts } from '../components/Toasts'
 import { ApiError } from '../api/http'
 import type { ProgressApi } from '../api/progress'
 import type { AccountsApi } from '../api/accounts'
@@ -25,6 +26,7 @@ function formatRatingDelta(delta: number | null | undefined): string {
 export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDetailProps) {
   const { partidaId } = useParams<{ partidaId: string }>()
   const [reportDialog, setReportDialog] = useState<{ playerId: string } | null>(null)
+  const { toasts, addToast, removeToast } = useToasts()
 
   const { data: match, isLoading, error } = useQuery({
     queryKey: ['progress', 'match', partidaId],
@@ -53,6 +55,7 @@ export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDe
 
   const handleReport = async (request: Parameters<ModerationApi['createReport']>[0]) => {
     await moderationApi.createReport(request)
+    addToast('success', es.report.success)
   }
 
   if (isLoading) {
@@ -174,10 +177,13 @@ export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDe
         <ReportDialog
           partidaId={partidaId}
           reportedPlayerId={reportDialog.playerId}
+          reportedPlayerName={getPlayerName(reportDialog.playerId)}
           onSubmit={handleReport}
           onClose={() => setReportDialog(null)}
         />
       )}
+
+      <Toasts toasts={toasts} onRemove={removeToast} />
     </div>
   )
 }

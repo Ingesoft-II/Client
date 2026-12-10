@@ -191,15 +191,22 @@ export const es = {
   report: {
     title: 'Reportar jugador',
     categoryLabel: 'Categoría',
+    categoryCHEAT: 'Trampa',
+    categoryABUSIVE_CHAT: 'Chat abusivo',
+    categoryGRIEFING: 'Griefing',
+    categoryOTHER: 'Otro',
     reasonLabel: 'Motivo',
     reasonPlaceholder: 'Describe lo ocurrido (máx. 500 caracteres)',
     reasonCounter: '{count}/500',
+    reasonRequired: 'El motivo debe tener entre 1 y 500 caracteres.',
     submit: 'Enviar reporte',
+    submitting: 'Enviando…',
     success: 'Reporte enviado.',
     errorSelf: 'No puedes reportarte a ti mismo.',
     errorNoMatch: 'No compartieron partida.',
     errorDuplicate: 'Ya reportaste a este jugador en esta partida.',
-    errorLimit: 'Límite diario de reportes alcanzado.'
+    errorLimit: 'Límite diario de reportes alcanzado.',
+    reportedPlayer: 'Jugador reportado'
   },
   notFound: {
     title: 'Página no encontrada',

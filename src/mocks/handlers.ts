@@ -4,6 +4,7 @@ import type {
   ApplySanctionResponse,
   AuthResponse,
   CatalogItem,
+  CreateReportRequest,
   CreateReportResponse,
   CreateTicketRequest,
   GoogleAuthRequest,
@@ -25,9 +26,40 @@ const BASE = 'http://localhost:8080'
 const API = '/api/v1'
 
 let mockPlayer: AccountMe | null = null
+let mockSessionPlayerId: string | null = null
+let mockMatchParticipants: Set<string> = new Set(['p-1', 'p-2'])
+let mockReportedPairs: Set<string> = new Set()
+let mockReportCount = 0
 
 export function resetMockState() {
   mockPlayer = null
+  mockSessionPlayerId = null
+  mockMatchParticipants = new Set(['p-1', 'p-2'])
+  mockReportedPairs = new Set()
+  mockReportCount = 0
+}
+
+export function setMockSessionPlayerId(playerId: string | null) {
+  mockSessionPlayerId = playerId
+}
+
+export function setMockMatchParticipants(playerIds: string[]) {
+  mockMatchParticipants = new Set(playerIds)
+}
+
+export function setMockReportedPairs(pairs: string[]) {
+  mockReportedPairs = new Set(pairs)
+}
+
+export function setMockReportCount(count: number) {
+  mockReportCount = count
+}
+
+function problem(status: number, type: string, title: string, detail: string) {
+  return HttpResponse.json(
+    { type, title, status, detail },
+    { status, headers: { 'Content-Type': 'application/problem+json' } }
+  )
 }
 
 export function setMockPlayer(player: AccountMe | null) {
@@ -513,9 +545,55 @@ const moderationHandlers = [
         { status: 401 }
       )
     }
-    await request.json()
+    const body = (await request.json()) as CreateReportRequest
+    const reporterId = mockSessionPlayerId ?? 'p-1'
+
+    if (!body.reason || body.reason.length === 0 || body.reason.length > 500) {
+      return problem(
+        422,
+        'https://killerprotocol.dev/problems/motivo-invalido',
+        'Motivo inválido',
+        'El motivo debe tener entre 1 y 500 caracteres.'
+      )
+    }
+    if (body.reportedPlayerId === reporterId) {
+      return problem(
+        422,
+        'https://killerprotocol.dev/problems/auto-reporte',
+        'Regla de negocio',
+        'No puedes reportarte a ti mismo.'
+      )
+    }
+    if (!mockMatchParticipants.has(body.reportedPlayerId) || !mockMatchParticipants.has(reporterId)) {
+      return problem(
+        422,
+        'https://killerprotocol.dev/problems/no-compartieron-partida',
+        'Regla de negocio',
+        'Los jugadores no compartieron partida.'
+      )
+    }
+    const pairKey = `${reporterId}:${body.reportedPlayerId}:${body.partidaId}`
+    if (mockReportedPairs.has(pairKey)) {
+      return problem(
+        409,
+        'https://killerprotocol.dev/problems/reporte-duplicado',
+        'Conflicto',
+        'Ya reportaste a este jugador en esta partida.'
+      )
+    }
+    if (mockReportCount >= 10) {
+      return problem(
+        429,
+        'https://killerprotocol.dev/problems/limite-reportes',
+        'Límite de uso',
+        'Máximo de 10 reportes por día alcanzado.'
+      )
+    }
+
+    mockReportCount++
+    mockReportedPairs.add(pairKey)
     const response: CreateReportResponse = {
-      reportId: 'r-1',
+      reportId: `r-${mockReportCount}`,
       status: 'OPEN'
     }
     return HttpResponse.json(response, { status: 201 })

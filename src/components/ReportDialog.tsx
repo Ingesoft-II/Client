@@ -1,19 +1,55 @@
 import { useState } from 'react'
 import { es } from '../i18n/es'
+import { ApiError } from '../api/http'
 import type { CreateReportRequest, ReportCategory } from '../api/types'
 
 export interface ReportDialogProps {
   partidaId: string
   reportedPlayerId: string
+  reportedPlayerName?: string
   onSubmit: (request: CreateReportRequest) => Promise<void>
   onClose: () => void
 }
 
 const CATEGORIES: ReportCategory[] = ['CHEAT', 'ABUSIVE_CHAT', 'GRIEFING', 'OTHER']
 
+const CATEGORY_LABELS: Record<ReportCategory, string> = {
+  CHEAT: es.report.categoryCHEAT,
+  ABUSIVE_CHAT: es.report.categoryABUSIVE_CHAT,
+  GRIEFING: es.report.categoryGRIEFING,
+  OTHER: es.report.categoryOTHER
+}
+
+const MAX_REASON_LENGTH = 500
+
+export function mapReportError(err: unknown): string {
+  if (err instanceof ApiError) {
+    switch (err.status) {
+      case 422: {
+        const hint = `${err.type} ${err.detail}`.toLowerCase()
+        if (hint.includes('auto-reporte') || hint.includes('ti mismo') || hint.includes('yourself')) {
+          return es.report.errorSelf
+        }
+        if (hint.includes('no-compartieron') || hint.includes('no compartieron') || hint.includes('partida')) {
+          return es.report.errorNoMatch
+        }
+        return err.detail || es.report.errorNoMatch
+      }
+      case 409:
+        return es.report.errorDuplicate
+      case 429:
+        return es.report.errorLimit
+      default:
+        return err.detail || es.errors.unknown
+    }
+  }
+  return es.errors.unknown
+}
+
 export function ReportDialog({
   partidaId,
   reportedPlayerId,
+  reportedPlayerName,
   onSubmit,
   onClose
 }: ReportDialogProps) {
@@ -22,10 +58,13 @@ export function ReportDialog({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const trimmed = reason.trim()
+  const reasonValid = trimmed.length > 0 && trimmed.length <= MAX_REASON_LENGTH
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (reason.length === 0 || reason.length > 500) {
-      setError('El motivo debe tener entre 1 y 500 caracteres.')
+    if (!reasonValid) {
+      setError(es.report.reasonRequired)
       return
     }
 
@@ -36,35 +75,30 @@ export function ReportDialog({
         reportedPlayerId,
         partidaId,
         category,
-        reason
+        reason: trimmed
       })
       onClose()
     } catch (err) {
-      const status = (err as { status?: number })?.status
-      let message: string = es.errors.unknown
-      if (status === 422) {
-        const detail = (err as { detail?: string })?.detail ?? ''
-        if (detail.toLowerCase().includes('ti mismo') || detail.toLowerCase().includes('yourself')) {
-          message = es.report.errorSelf
-        } else {
-          message = es.report.errorNoMatch
-        }
-      } else if (status === 409) {
-        message = es.report.errorDuplicate
-      } else if (status === 429) {
-        message = es.report.errorLimit
-      }
-      setError(message)
+      setError(mapReportError(err))
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="report-title">
+    <div
+      className="dialog-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="report-title"
+    >
       <div className="dialog">
         <h2 id="report-title">{es.report.title}</h2>
-        <form onSubmit={handleSubmit}>
+        <p className="report-player">
+          {es.report.reportedPlayer}:{' '}
+          <strong>{reportedPlayerName ?? reportedPlayerId}</strong>
+        </p>
+        <form onSubmit={(e) => void handleSubmit(e)}>
           <label>
             {es.report.categoryLabel}
             <select
@@ -74,7 +108,7 @@ export function ReportDialog({
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat}
+                  {CATEGORY_LABELS[cat]}
                 </option>
               ))}
             </select>
@@ -86,13 +120,13 @@ export function ReportDialog({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder={es.report.reasonPlaceholder}
-              maxLength={500}
+              maxLength={MAX_REASON_LENGTH}
               rows={4}
               disabled={submitting}
               required
             />
-            <span className="char-counter">
-              {es.report.reasonCounter.replace('{count}', String(reason.length))}
+            <span className="char-counter" aria-live="polite">
+              {es.report.reasonCounter.replace('{count}', String(trimmed.length))}
             </span>
           </label>
 
@@ -106,8 +140,8 @@ export function ReportDialog({
             <button type="button" onClick={onClose} disabled={submitting}>
               {es.common.cancel}
             </button>
-            <button type="submit" disabled={submitting || reason.length === 0}>
-              {submitting ? '…' : es.report.submit}
+            <button type="submit" disabled={submitting || !reasonValid}>
+              {submitting ? es.report.submitting : es.report.submit}
             </button>
           </div>
         </form>
