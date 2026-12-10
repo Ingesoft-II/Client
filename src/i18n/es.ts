@@ -146,6 +146,7 @@ export const es = {
     purchaseTitle: 'Confirmar compra',
     paymentToken: 'Token de pago',
     purchaseSuccess: '¡Compra realizada!',
+    purchasing: 'Comprando…',
     purchaseFailed: 'Compra rechazada.',
     alreadyOwned: 'Ya posees este artículo.',
     lockedItem: 'Este artículo se desbloquea al alcanzar el nivel {level}.',
@@ -155,10 +156,14 @@ export const es = {
     title: 'Inventario',
     equip: 'Equipar',
     equipped: 'Equipado',
+    equippedSuccess: 'Artículo equipado.',
     empty: 'Tu inventario está vacío.',
+    name: 'Nombre',
     type: 'Tipo',
     rarity: 'Rareza',
-    acquiredAt: 'Adquirido'
+    acquiredAt: 'Adquirido',
+    source: 'Origen',
+    action: 'Acción'
   },
   moderation: {
     title: 'Panel de moderación',

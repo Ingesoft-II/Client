@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { es } from '../i18n/es'
 import { Pagination } from '../components/Pagination'
 import { PurchaseDialog } from '../components/PurchaseDialog'
+import { Toasts, useToasts } from '../components/Toasts'
+import { ApiError } from '../api/http'
 import type { ShopApi } from '../api/shop'
 import type { CatalogItem, ItemType } from '../api/types'
 
@@ -15,6 +17,7 @@ export interface ShopProps {
 
 export function Shop({ shopApi }: ShopProps) {
   const queryClient = useQueryClient()
+  const { toasts, addToast, removeToast } = useToasts()
   const [page, setPage] = useState(0)
   const [type, setType] = useState<ItemType | undefined>(undefined)
   const [purchaseItem, setPurchaseItem] = useState<CatalogItem | null>(null)
@@ -31,18 +34,27 @@ export function Shop({ shopApi }: ShopProps) {
   ) => {
     await shopApi.purchase({ itemId, paymentMethodToken: paymentToken }, idempotencyKey)
     await queryClient.invalidateQueries({ queryKey: ['shop', 'catalog'] })
+    await queryClient.invalidateQueries({ queryKey: ['shop', 'inventory'] })
+    addToast('success', es.shop.purchaseSuccess)
   }
 
-  const formatPrice = (cents: number, currency: string): string => {
-    return `${(cents / 100).toFixed(2)} ${currency}`
+  const formatPrice = (cents: number, currency: string): string =>
+    `${(cents / 100).toFixed(2)} ${currency}`
+
+  if (isLoading) {
+    return (
+      <div className="page" role="status" aria-live="polite">
+        {es.common.loading}
+      </div>
+    )
   }
 
-  if (isLoading) return <div className="page">{es.common.loading}</div>
   if (error) {
+    const message = error instanceof ApiError && error.detail ? error.detail : es.errors.unknown
     return (
       <div className="page">
         <div className="error-message" role="alert">
-          {es.errors.unknown}
+          {message}
         </div>
       </div>
     )
@@ -92,6 +104,7 @@ export function Shop({ shopApi }: ShopProps) {
                   </span>
                 ) : (
                   <button
+                    type="button"
                     onClick={() => setPurchaseItem(item)}
                     className="btn-primary"
                   >
@@ -120,6 +133,8 @@ export function Shop({ shopApi }: ShopProps) {
           onClose={() => setPurchaseItem(null)}
         />
       )}
+
+      <Toasts toasts={toasts} onRemove={removeToast} />
     </div>
   )
 }

@@ -1,8 +1,12 @@
 import { useState } from 'react'
 import { es } from '../i18n/es'
+import { ApiError } from '../api/http'
 import type { CatalogItem } from '../api/types'
 
 const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
+
+export const PAYMENT_TOKENS = ['tok_ok', 'tok_declined', 'tok_timeout'] as const
+export type PaymentToken = (typeof PAYMENT_TOKENS)[number]
 
 export interface PurchaseDialogProps {
   item: CatalogItem
@@ -10,7 +14,7 @@ export interface PurchaseDialogProps {
   onClose: () => void
 }
 
-function generateIdempotencyKey(): string {
+export function generateIdempotencyKey(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0
     const v = c === 'x' ? r : (r & 0x3) | 0x8
@@ -18,9 +22,27 @@ function generateIdempotencyKey(): string {
   })
 }
 
+export function mapPurchaseError(err: unknown, item: CatalogItem): string {
+  if (err instanceof ApiError) {
+    switch (err.status) {
+      case 402:
+        return es.shop.purchaseFailed
+      case 409:
+        return es.shop.alreadyOwned
+      case 422:
+        return es.shop.lockedItem.replace('{level}', String(item.unlockLevel ?? '?'))
+      case 503:
+        return es.shop.gatewayUnavailable
+      default:
+        return err.detail || es.errors.unknown
+    }
+  }
+  return es.errors.unknown
+}
+
 export function PurchaseDialog({ item, onPurchase, onClose }: PurchaseDialogProps) {
   const [idempotencyKey] = useState(() => generateIdempotencyKey())
-  const [paymentToken, setPaymentToken] = useState(DEV_LOGIN ? 'tok_ok' : '')
+  const [paymentToken, setPaymentToken] = useState<PaymentToken | ''>(DEV_LOGIN ? 'tok_ok' : '')
   const [purchasing, setPurchasing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -31,29 +53,22 @@ export function PurchaseDialog({ item, onPurchase, onClose }: PurchaseDialogProp
       await onPurchase(item.itemId, paymentToken, idempotencyKey)
       onClose()
     } catch (err) {
-      const status = (err as { status?: number })?.status
-      let message: string = es.errors.unknown
-      if (status === 402) {
-        message = es.shop.purchaseFailed
-      } else if (status === 409) {
-        message = es.shop.alreadyOwned
-      } else if (status === 422) {
-        message = es.shop.lockedItem.replace('{level}', String(item.unlockLevel ?? '?'))
-      } else if (status === 503) {
-        message = es.shop.gatewayUnavailable
-      }
-      setError(message)
+      setError(mapPurchaseError(err, item))
     } finally {
       setPurchasing(false)
     }
   }
 
-  const formatPrice = (cents: number, currency: string): string => {
-    return `${(cents / 100).toFixed(2)} ${currency}`
-  }
+  const formatPrice = (cents: number, currency: string): string =>
+    `${(cents / 100).toFixed(2)} ${currency}`
 
   return (
-    <div className="dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="purchase-title">
+    <div
+      className="dialog-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="purchase-title"
+    >
       <div className="dialog">
         <h2 id="purchase-title">{es.shop.purchaseTitle}</h2>
         <div className="purchase-item">
@@ -68,12 +83,14 @@ export function PurchaseDialog({ item, onPurchase, onClose }: PurchaseDialogProp
             {es.shop.paymentToken}
             <select
               value={paymentToken}
-              onChange={(e) => setPaymentToken(e.target.value)}
+              onChange={(e) => setPaymentToken(e.target.value as PaymentToken)}
               disabled={purchasing}
             >
-              <option value="tok_ok">tok_ok (éxito)</option>
-              <option value="tok_declined">tok_declined (rechazado)</option>
-              <option value="tok_timeout">tok_timeout (timeout)</option>
+              {PAYMENT_TOKENS.map((token) => (
+                <option key={token} value={token}>
+                  {token}
+                </option>
+              ))}
             </select>
           </label>
         )}
@@ -88,8 +105,12 @@ export function PurchaseDialog({ item, onPurchase, onClose }: PurchaseDialogProp
           <button type="button" onClick={onClose} disabled={purchasing}>
             {es.common.cancel}
           </button>
-          <button type="button" onClick={handlePurchase} disabled={purchasing || !paymentToken}>
-            {purchasing ? '…' : es.shop.buy}
+          <button
+            type="button"
+            onClick={() => void handlePurchase()}
+            disabled={purchasing || !paymentToken}
+          >
+            {purchasing ? es.shop.purchasing : es.shop.buy}
           </button>
         </div>
       </div>

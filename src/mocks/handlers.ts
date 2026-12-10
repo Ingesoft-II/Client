@@ -7,6 +7,7 @@ import type {
   CreateReportRequest,
   CreateReportResponse,
   CreateTicketRequest,
+  EquipRequest,
   GoogleAuthRequest,
   GoogleAuthResponse,
   InventoryItem,
@@ -31,12 +32,93 @@ let mockMatchParticipants: Set<string> = new Set(['p-1', 'p-2'])
 let mockReportedPairs: Set<string> = new Set()
 let mockReportCount = 0
 
+// ── Estado de tienda (H8.7): catálogo, posesión, equipamiento e idempotencia ──
+function defaultCatalog(): CatalogItem[] {
+  return [
+    {
+      itemId: 'skin-neon-01',
+      name: 'Skin Neón',
+      type: 'SKIN',
+      rarity: 'RARE',
+      priceCents: 499,
+      currency: 'USD',
+      unlockLevel: null,
+      previewUrl: null,
+      owned: false
+    },
+    {
+      itemId: 'skin-oro-02',
+      name: 'Skin Oro',
+      type: 'SKIN',
+      rarity: 'LEGENDARY',
+      priceCents: 1200,
+      currency: 'USD',
+      unlockLevel: 7,
+      previewUrl: null,
+      owned: false
+    },
+    {
+      itemId: 'emote-salute',
+      name: 'Emote Saludo',
+      type: 'EMOTE',
+      rarity: 'COMMON',
+      priceCents: 150,
+      currency: 'USD',
+      unlockLevel: null,
+      previewUrl: null,
+      owned: false
+    },
+    {
+      itemId: 'battle-pass-s1',
+      name: 'Pase de Batalla S1',
+      type: 'BATTLE_PASS',
+      rarity: 'EPIC',
+      priceCents: 950,
+      currency: 'USD',
+      unlockLevel: null,
+      previewUrl: null,
+      owned: false
+    }
+  ]
+}
+
+let mockCatalog: CatalogItem[] = defaultCatalog()
+let mockInventory: InventoryItem[] = [
+  {
+    itemId: 'skin-default',
+    name: 'Skin Recruta',
+    type: 'SKIN',
+    rarity: 'COMMON',
+    acquiredAt: '2026-01-01T00:00:00Z',
+    source: 'DEFAULT',
+    equipped: true
+  }
+]
+let mockIdempotencyStore: Map<string, PurchaseResponse> = new Map()
+
+export function setMockInventoryEmpty() {
+  mockInventory = []
+}
+
 export function resetMockState() {
   mockPlayer = null
   mockSessionPlayerId = null
   mockMatchParticipants = new Set(['p-1', 'p-2'])
   mockReportedPairs = new Set()
   mockReportCount = 0
+  mockCatalog = defaultCatalog()
+  mockInventory = [
+    {
+      itemId: 'skin-default',
+      name: 'Skin Recruta',
+      type: 'SKIN',
+      rarity: 'COMMON',
+      acquiredAt: '2026-01-01T00:00:00Z',
+      source: 'DEFAULT',
+      equipped: true
+    }
+  ]
+  mockIdempotencyStore = new Map()
 }
 
 export function setMockSessionPlayerId(playerId: string | null) {
@@ -443,13 +525,22 @@ const shopHandlers = [
         { status: 401 }
       )
     }
-    const response = {
-      items: [] as CatalogItem[],
-      page: 0,
-      size: 20,
-      total: 0
-    }
-    return HttpResponse.json(response)
+    const url = new URL(request.url)
+    const type = url.searchParams.get('type')
+    const page = Number(url.searchParams.get('page') ?? '0')
+    const size = Math.min(Number(url.searchParams.get('size') ?? '20'), 100)
+    const filtered = type ? mockCatalog.filter((item) => item.type === type) : mockCatalog
+    const start = page * size
+    const items = filtered.slice(start, start + size).map((item) => ({
+      ...item,
+      owned: item.owned || mockInventory.some((i) => i.itemId === item.itemId)
+    }))
+    return HttpResponse.json({
+      items,
+      page,
+      size,
+      total: filtered.length
+    })
   }),
 
   http.get(`${BASE}${API}/shop/inventory`, ({ request }) => {
@@ -465,8 +556,7 @@ const shopHandlers = [
         { status: 401 }
       )
     }
-    const response: InventoryItem[] = []
-    return HttpResponse.json(response)
+    return HttpResponse.json(mockInventory)
   }),
 
   http.post(`${BASE}${API}/shop/purchases`, async ({ request }) => {
@@ -483,11 +573,79 @@ const shopHandlers = [
       )
     }
     const body = (await request.json()) as PurchaseRequest
-    const response: PurchaseResponse = {
-      purchaseId: 'pu-1',
-      status: 'COMPLETED',
-      itemId: body.itemId
+    const idempotencyKey = request.headers.get('idempotency-key')
+
+    if (idempotencyKey && mockIdempotencyStore.has(idempotencyKey)) {
+      const replay = mockIdempotencyStore.get(idempotencyKey) as PurchaseResponse
+      return HttpResponse.json(replay, { status: 201 })
     }
+
+    const item = mockCatalog.find((i) => i.itemId === body.itemId)
+    if (!item) {
+      return problem(
+        404,
+        'https://killerprotocol.dev/problems/item-no-encontrado',
+        'No encontrado',
+        'El ítem solicitado no existe en el catálogo.'
+      )
+    }
+
+    if (body.paymentMethodToken === 'tok_declined') {
+      return problem(
+        402,
+        'https://killerprotocol.dev/problems/pago-rechazado',
+        'Pago rechazado',
+        'La pasarela rechazó el pago.'
+      )
+    }
+    if (body.paymentMethodToken === 'tok_timeout') {
+      return problem(
+        503,
+        'https://killerprotocol.dev/problems/pasarela-no-disponible',
+        'Servicio no disponible',
+        'La pasarela de pagos no respondió. Intenta de nuevo.'
+      )
+    }
+
+    if (item.unlockLevel !== null) {
+      return problem(
+        422,
+        'https://killerprotocol.dev/problems/item-bloqueado-por-nivel',
+        'Regla de negocio',
+        `El ítem se desbloquea en el nivel ${item.unlockLevel}.`
+      )
+    }
+    if (mockInventory.some((i) => i.itemId === item.itemId)) {
+      return problem(
+        409,
+        'https://killerprotocol.dev/problems/articulo-ya-poseido',
+        'Conflicto',
+        'Ya posees este artículo.'
+      )
+    }
+
+    const purchaseId = `pu-${mockIdempotencyStore.size + 1}`
+    const response: PurchaseResponse = {
+      purchaseId,
+      status: 'COMPLETED',
+      itemId: item.itemId
+    }
+    if (idempotencyKey) {
+      mockIdempotencyStore.set(idempotencyKey, response)
+    }
+    mockCatalog = mockCatalog.map((i) => (i.itemId === item.itemId ? { ...i, owned: true } : i))
+    mockInventory = [
+      ...mockInventory,
+      {
+        itemId: item.itemId,
+        name: item.name,
+        type: item.type,
+        rarity: item.rarity,
+        acquiredAt: new Date().toISOString(),
+        source: 'PURCHASE',
+        equipped: false
+      }
+    ]
     return HttpResponse.json(response, { status: 201 })
   }),
 
@@ -504,13 +662,16 @@ const shopHandlers = [
         { status: 401 }
       )
     }
-    const response = {
-      items: [] as PurchaseResponse[],
-      page: 0,
-      size: 20,
-      total: 0
-    }
-    return HttpResponse.json(response)
+    const url = new URL(request.url)
+    const page = Number(url.searchParams.get('page') ?? '0')
+    const size = Math.min(Number(url.searchParams.get('size') ?? '20'), 100)
+    const all: PurchaseResponse[] = [...mockIdempotencyStore.values()]
+    return HttpResponse.json({
+      items: all.slice(page * size, page * size + size),
+      page,
+      size,
+      total: all.length
+    })
   }),
 
   http.put(`${BASE}${API}/shop/inventory/equipped`, async ({ request }) => {
@@ -526,7 +687,21 @@ const shopHandlers = [
         { status: 401 }
       )
     }
-    await request.json()
+    const body = (await request.json()) as EquipRequest
+    const item = mockInventory.find((i) => i.itemId === body.itemId)
+    if (!item) {
+      return problem(
+        409,
+        'https://killerprotocol.dev/problems/articulo-no-poseido',
+        'Conflicto',
+        'No puedes equipar un artículo que no posees.'
+      )
+    }
+    mockInventory = mockInventory.map((i) => {
+      if (i.itemId === body.itemId) return { ...i, equipped: true }
+      if (i.type === item.type) return { ...i, equipped: false }
+      return i
+    })
     return new HttpResponse(null, { status: 204 })
   })
 ]

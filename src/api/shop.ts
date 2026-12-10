@@ -11,6 +11,11 @@ import type {
 
 const API = '/api/v1'
 
+export interface PurchaseResult {
+  response: PurchaseResponse
+  idempotencyKey: string
+}
+
 export function createShopApi(http: HttpClient) {
   return {
     async getCatalog(page = 0, size = 20, type?: ItemType): Promise<PaginatedResponse<CatalogItem>> {
