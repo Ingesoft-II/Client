@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { es } from '../i18n/es'
 import { XpBar } from '../components/XpBar'
+import { ApiError } from '../api/http'
 import type { ProgressApi } from '../api/progress'
 
 export interface ProfileProps {
@@ -13,12 +14,20 @@ export function Profile({ progressApi }: ProfileProps) {
     queryFn: () => progressApi.me()
   })
 
-  if (isLoading) return <div className="page">{es.common.loading}</div>
+  if (isLoading) {
+    return (
+      <div className="page" role="status" aria-live="polite">
+        {es.common.loading}
+      </div>
+    )
+  }
+
   if (error || !data) {
+    const message = error instanceof ApiError && error.detail ? error.detail : es.errors.unknown
     return (
       <div className="page">
         <div className="error-message" role="alert">
-          {es.errors.unknown}
+          {message}
         </div>
       </div>
     )

@@ -23,7 +23,7 @@ export function Pagination({ page, size, total, onChange }: PaginationProps) {
       >
         ← {es.common.previous}
       </button>
-      <span>
+      <span aria-current="page">
         {es.common.page} {page + 1} {es.common.of} {totalPages}
       </span>
       <button

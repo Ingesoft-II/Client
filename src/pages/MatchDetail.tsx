@@ -3,15 +3,23 @@ import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { es } from '../i18n/es'
 import { ReportDialog } from '../components/ReportDialog'
+import { ApiError } from '../api/http'
 import type { ProgressApi } from '../api/progress'
 import type { AccountsApi } from '../api/accounts'
 import type { ModerationApi } from '../api/moderation'
 import type { MatchPlayer, PublicPlayer } from '../api/types'
 
+const MAX_PUBLIC_IDS = 20
+
 export interface MatchDetailProps {
   progressApi: ProgressApi
   accountsApi: AccountsApi
   moderationApi: ModerationApi
+}
+
+function formatRatingDelta(delta: number | null | undefined): string {
+  if (delta === null || delta === undefined) return '—'
+  return `${delta > 0 ? '+' : ''}${delta}`
 }
 
 export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDetailProps) {
@@ -25,13 +33,17 @@ export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDe
   })
 
   const allPlayerIds = match
-    ? [...match.teamA.map((p) => p.playerId), ...match.teamB.map((p) => p.playerId)]
+    ? Array.from(
+        new Set([...match.teamA.map((p) => p.playerId), ...match.teamB.map((p) => p.playerId)])
+      )
     : []
 
+  const publicIds = allPlayerIds.slice(0, MAX_PUBLIC_IDS)
+
   const { data: publicPlayers } = useQuery({
-    queryKey: ['accounts', 'public', allPlayerIds.sort().join(',')],
-    queryFn: () => accountsApi.getPublicPlayers(allPlayerIds),
-    enabled: allPlayerIds.length > 0
+    queryKey: ['accounts', 'public', publicIds.join(',')],
+    queryFn: () => accountsApi.getPublicPlayers(publicIds),
+    enabled: publicIds.length > 0
   })
 
   const getPlayerName = (playerId: string): string => {
@@ -43,10 +55,16 @@ export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDe
     await moderationApi.createReport(request)
   }
 
-  if (isLoading) return <div className="page">{es.common.loading}</div>
+  if (isLoading) {
+    return (
+      <div className="page" role="status" aria-live="polite">
+        {es.common.loading}
+      </div>
+    )
+  }
 
   if (error) {
-    const status = (error as { status?: number })?.status
+    const status = error instanceof ApiError ? error.status : undefined
     if (status === 403) {
       return (
         <div className="page">
@@ -57,16 +75,23 @@ export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDe
         </div>
       )
     }
+    const message = error instanceof ApiError && error.detail ? error.detail : es.errors.unknown
     return (
       <div className="page">
         <div className="error-message" role="alert">
-          {es.errors.unknown}
+          {message}
         </div>
       </div>
     )
   }
 
-  if (!match) return <div className="page">{es.common.empty}</div>
+  if (!match) {
+    return (
+      <div className="page">
+        <p role="status">{es.common.empty}</p>
+      </div>
+    )
+  }
 
   const renderTeam = (team: MatchPlayer[], teamName: 'A' | 'B') => (
     <div className="team">
@@ -76,7 +101,7 @@ export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDe
       <table>
         <thead>
           <tr>
-            <th>Jugador</th>
+            <th>{es.matches.player}</th>
             <th>{es.profile.kills}</th>
             <th>{es.profile.deaths}</th>
             <th>{es.profile.assists}</th>
@@ -93,11 +118,7 @@ export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDe
               <td>{player.deaths}</td>
               <td>{player.assists}</td>
               <td>{player.score}</td>
-              <td>
-                {player.ratingDelta !== null && player.ratingDelta !== undefined
-                  ? `${player.ratingDelta > 0 ? '+' : ''}${player.ratingDelta}`
-                  : '—'}
-              </td>
+              <td>{formatRatingDelta(player.ratingDelta)}</td>
               <td>
                 <button
                   onClick={() => setReportDialog({ playerId: player.playerId })}
@@ -122,10 +143,21 @@ export function MatchDetail({ progressApi, accountsApi, moderationApi }: MatchDe
           <strong>{es.matches.map}:</strong> {match.map}
         </p>
         <p>
-          <strong>{es.matches.mode}:</strong> {match.mode}
+          <strong>{es.matches.mode}:</strong>{' '}
+          {match.mode === 'RANKED' ? es.lobby.modeRanked : es.lobby.modeArcade}
         </p>
         <p>
-          <strong>Fecha:</strong> {new Date(match.startedAt).toLocaleString()}
+          <strong>{es.matches.region}:</strong> {match.region}
+        </p>
+        <p>
+          <strong>{es.matches.winner}:</strong> {es.lobby.team} {match.winner}
+        </p>
+        <p>
+          <strong>{es.matches.startedAt}:</strong>{' '}
+          {new Date(match.startedAt).toLocaleString()}
+        </p>
+        <p>
+          <strong>{es.matches.endedAt}:</strong> {new Date(match.endedAt).toLocaleString()}
         </p>
       </div>
 

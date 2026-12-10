@@ -125,7 +125,15 @@ export const es = {
     ratingChange: 'Cambio de rating',
     detail: 'Detalle de partida',
     notParticipant: 'No participaste en esta partida.',
-    reportPlayer: 'Reportar jugador'
+    reportPlayer: 'Reportar jugador',
+    player: 'Jugador',
+    winner: 'Ganador',
+    startedAt: 'Inicio',
+    endedAt: 'Fin',
+    region: 'Región',
+    resultWin: 'Victoria',
+    resultLoss: 'Derrota',
+    noRatingChange: 'Sin cambio de rating'
   },
   shop: {
     title: 'Tienda',

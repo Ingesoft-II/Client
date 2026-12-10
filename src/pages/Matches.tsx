@@ -3,13 +3,19 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { es } from '../i18n/es'
 import { Pagination } from '../components/Pagination'
+import { ApiError } from '../api/http'
 import type { ProgressApi } from '../api/progress'
-import type { GameMode } from '../api/types'
+import type { GameMode, MatchSummary } from '../api/types'
 
 const PAGE_SIZE = 20
 
 export interface MatchesProps {
   progressApi: ProgressApi
+}
+
+function formatRatingDelta(delta: number | null | undefined): string {
+  if (delta === null || delta === undefined) return '—'
+  return `${delta > 0 ? '+' : ''}${delta}`
 }
 
 export function Matches({ progressApi }: MatchesProps) {
@@ -21,16 +27,43 @@ export function Matches({ progressApi }: MatchesProps) {
     queryFn: () => progressApi.getMatches(page, PAGE_SIZE, mode)
   })
 
-  if (isLoading) return <div className="page">{es.common.loading}</div>
+  if (isLoading) {
+    return (
+      <div className="page" role="status" aria-live="polite">
+        {es.common.loading}
+      </div>
+    )
+  }
+
   if (error) {
+    const message = error instanceof ApiError && error.detail ? error.detail : es.errors.unknown
     return (
       <div className="page">
         <div className="error-message" role="alert">
-          {es.errors.unknown}
+          {message}
         </div>
       </div>
     )
   }
+
+  const renderRow = (match: MatchSummary) => (
+    <tr key={match.partidaId}>
+      <td>
+        <Link to={`/matches/${match.partidaId}`}>{match.partidaId}</Link>
+      </td>
+      <td>{new Date(match.playedAt).toLocaleDateString()}</td>
+      <td>{match.map}</td>
+      <td>{match.mode === 'RANKED' ? es.lobby.modeRanked : es.lobby.modeArcade}</td>
+      <td className={match.result === 'WIN' ? 'win' : 'loss'}>
+        {match.result === 'WIN' ? es.matches.resultWin : es.matches.resultLoss}
+      </td>
+      <td>{match.kills}</td>
+      <td>{match.deaths}</td>
+      <td>{match.assists}</td>
+      <td>{match.score}</td>
+      <td>{formatRatingDelta(match.ratingDelta)}</td>
+    </tr>
+  )
 
   return (
     <div className="page matches-page">
@@ -54,7 +87,7 @@ export function Matches({ progressApi }: MatchesProps) {
       </div>
 
       {data && data.items.length === 0 ? (
-        <p>{es.common.empty}</p>
+        <p role="status">{es.common.empty}</p>
       ) : (
         <>
           <table className="matches-table">
@@ -72,41 +105,11 @@ export function Matches({ progressApi }: MatchesProps) {
                 <th>{es.matches.ratingChange}</th>
               </tr>
             </thead>
-            <tbody>
-              {data?.items.map((match) => (
-                <tr key={match.partidaId}>
-                  <td>
-                    <Link to={`/matches/${match.partidaId}`}>
-                      {match.partidaId}
-                    </Link>
-                  </td>
-                  <td>{new Date(match.playedAt).toLocaleDateString()}</td>
-                  <td>{match.map}</td>
-                  <td>{match.mode}</td>
-                  <td className={match.result === 'WIN' ? 'win' : 'loss'}>
-                    {match.result}
-                  </td>
-                  <td>{match.kills}</td>
-                  <td>{match.deaths}</td>
-                  <td>{match.assists}</td>
-                  <td>{match.score}</td>
-                  <td>
-                    {match.ratingDelta !== null && match.ratingDelta !== undefined
-                      ? `${match.ratingDelta > 0 ? '+' : ''}${match.ratingDelta}`
-                      : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            <tbody>{data?.items.map(renderRow)}</tbody>
           </table>
 
           {data && (
-            <Pagination
-              page={data.page}
-              size={data.size}
-              total={data.total}
-              onChange={setPage}
-            />
+            <Pagination page={data.page} size={data.size} total={data.total} onChange={setPage} />
           )}
         </>
       )}

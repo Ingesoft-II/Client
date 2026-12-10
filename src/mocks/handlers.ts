@@ -303,11 +303,68 @@ const progressHandlers = [
         { status: 401 }
       )
     }
+    const url = new URL(request.url)
+    const page = Number(url.searchParams.get('page') ?? '0')
+    const size = Number(url.searchParams.get('size') ?? '20')
+    const mode = url.searchParams.get('mode')
+
+    const all: MatchSummary[] = [
+      {
+        partidaId: 'm-1',
+        mode: 'RANKED',
+        map: 'Bunker',
+        playedAt: '2026-11-25T19:57:00Z',
+        durationSec: 2690,
+        result: 'WIN',
+        team: 'A',
+        kills: 21,
+        deaths: 14,
+        assists: 6,
+        score: 2310,
+        ratingBefore: 1510,
+        ratingAfter: 1524,
+        ratingDelta: 14
+      },
+      {
+        partidaId: 'm-2',
+        mode: 'ARCADE',
+        map: 'Arena',
+        playedAt: '2026-11-20T18:00:00Z',
+        durationSec: 900,
+        result: 'LOSS',
+        team: 'B',
+        kills: 12,
+        deaths: 15,
+        assists: 3,
+        score: 1210,
+        ratingBefore: null,
+        ratingAfter: null,
+        ratingDelta: null
+      },
+      {
+        partidaId: 'm-3',
+        mode: 'RANKED',
+        map: 'Refinery',
+        playedAt: '2026-11-18T20:30:00Z',
+        durationSec: 2400,
+        result: 'LOSS',
+        team: 'A',
+        kills: 17,
+        deaths: 19,
+        assists: 4,
+        score: 1760,
+        ratingBefore: 1500,
+        ratingAfter: 1486,
+        ratingDelta: -14
+      }
+    ]
+    const filtered = mode ? all.filter((m) => m.mode === mode) : all
+    const items = filtered.slice(page * size, page * size + size)
     const response = {
-      items: [] as MatchSummary[],
-      page: 0,
-      size: 20,
-      total: 0
+      items,
+      page,
+      size,
+      total: filtered.length
     }
     return HttpResponse.json(response)
   }),
