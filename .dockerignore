@@ -1,0 +1,29 @@
+# Dependencias y artefactos locales (se instalan/construyen dentro de la imagen)
+node_modules
+dist
+dist-ssr
+build
+
+# Entorno local.
+.env
+.env.local
+.env.*.local
+
+# Documentos del hito (entorno oculto, no versionado)
+.env/
+
+# Control de versiones y editor
+.git
+.gitignore
+.vscode
+.idea
+
+# Logs y cobertura
+*.log
+coverage
+.nyc_output
+
+# Otros
+*.md
+!README.md
+public/vite.svg.bak
