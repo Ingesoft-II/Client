@@ -4,9 +4,7 @@ import { es } from '../i18n/es'
 import type { AuthApi } from '../api/auth'
 import type { GoogleAuthResponse } from '../api/types'
 import { renderGoogleButton } from '../auth/googleAuth'
-
-const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
-const GOOGLE_CLIENT_ID: string | undefined = import.meta.env.VITE_GOOGLE_CLIENT_ID
+import { getGoogleClientId, isDevLoginEnabled } from '../config/runtime'
 
 export interface LoginProps {
   authApi: AuthApi
@@ -44,6 +42,9 @@ export function Login({ authApi }: LoginProps) {
     await startChallenge(`dev:${devEmail.trim()}`, devEmail.trim())
   }
 
+  const DEV_LOGIN = isDevLoginEnabled()
+  const GOOGLE_CLIENT_ID = getGoogleClientId()
+
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID || !googleButtonRef.current) return
     let cancelled = false
@@ -62,7 +63,7 @@ export function Login({ authApi }: LoginProps) {
     return () => {
       cancelled = true
     }
-  }, [startChallenge])
+  }, [startChallenge, GOOGLE_CLIENT_ID])
 
   return (
     <div className="page login-page">

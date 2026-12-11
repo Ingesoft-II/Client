@@ -23,7 +23,15 @@ interface GoogleIdNamespace {
           locale?: string
         }
       ) => void
-      prompt: (listener?: (notification: { isNotDisplayed: () => boolean; isSkippedMoment: () => boolean }) => void) => void
+      prompt: (
+        listener?: (notification: {
+          isNotDisplayed: () => boolean
+          isSkippedMoment: () => boolean
+          getNotDisplayedReason: () => string
+          isImmediateProcessingFailed?: () => boolean
+          getErrorType?: () => string
+        }) => void
+      ) => void
       cancel: () => void
       disableAutoSelect: () => void
     }
@@ -108,8 +116,10 @@ export async function renderGoogleButton(
 
   try {
     google.accounts.id.prompt((notification) => {
-      if (notification?.isNotDisplayed?.() && options.onError) {
-        options.onError('No se pudo mostrar Google. Usa el modo desarrollo.')
+      if (!notification) return
+
+      if (notification.isNotDisplayed?.()) {
+        console.warn('[google] prompt no mostrado:', notification.getNotDisplayedReason?.() ?? 'unknown')
       }
     })
   } catch {

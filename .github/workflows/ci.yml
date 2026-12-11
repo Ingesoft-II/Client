@@ -1,0 +1,113 @@
+name: ci
+
+# CI del cliente (P08):
+#  - Trabajo `ci`: npm ci && npm test && npm run build.
+#
+# La publicación de la imagen en GHCR vive en docker.yml (push a main y tags v*).
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Pruebas y build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Build (tsc + vite)
+        run: npm run build
+
+  deploy-test:
+    name: Despliegue de prueba (PR)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build de la imagen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: client:pr-test
+          build-args: |
+            VITE_API_URL=http://localhost:8080
+
+      - name: Levantar el contenedor
+        run: |
+          docker run -d --name client-pr -p 8080:80 client:pr-test
+          # Espera activa hasta que el contenedor responda /healthz (máx. 30 s)
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/healthz >/dev/null 2>&1; then
+              echo "Contenedor sano tras ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "El contenedor no respondió /healthz en 30 s" >&2
+          docker logs client-pr >&2
+          exit 1
+
+      - name: Smoke test de la aplicación servida
+        run: |
+          set -euo pipefail
+          BASE="http://localhost:8080"
+
+          echo "== /healthz =="
+          curl -fsS "$BASE/healthz" | grep -q "ok"
+
+          echo "== index.html (200 y contenido) =="
+          code=$(curl -s -o /tmp/index.html -w "%{http_code}" "$BASE/")
+          [ "$code" = "200" ]
+          grep -q '<div id="root">' /tmp/index.html
+          grep -q 'assets/index-' /tmp/index.html
+
+          echo "== SPA fallback: /lobby devuelve index.html =="
+          code=$(curl -s -o /tmp/lobby.html -w "%{http_code}" "$BASE/lobby")
+          [ "$code" = "200" ]
+          diff -q /tmp/index.html /tmp/lobby.html
+
+          echo "== Asset con hash: 200 y caché inmutable =="
+          asset=$(grep -o 'assets/index-[^"]*\.js' /tmp/index.html | head -n 1)
+          [ -n "$asset" ]
+          headers=$(curl -sI "$BASE/$asset")
+          echo "$headers" | grep -q "200"
+          echo "$headers" | grep -qi "cache-control: public, immutable"
+
+          echo "== index.html sin caché =="
+          curl -sI "$BASE/" | grep -qi "cache-control: no-cache"
+
+          echo "Smoke test OK"
+
+      - name: Logs del contenedor (siempre)
+        if: always()
+        run: docker logs client-pr
+
+      - name: Limpiar contenedor
+        if: always()
+        run: docker rm -f client-pr

@@ -9,3 +9,13 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+interface RuntimeAppConfig {
+  apiUrl?: string
+  googleClientId?: string
+  devLogin?: string
+}
+
+interface Window {
+  __APP_CONFIG__?: RuntimeAppConfig
+}

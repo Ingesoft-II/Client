@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { es } from '../i18n/es'
 import { ApiError } from '../api/http'
+import { isDevLoginEnabled } from '../config/runtime'
 import type { CatalogItem } from '../api/types'
-
-const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === 'true'
 
 export const PAYMENT_TOKENS = ['tok_ok', 'tok_declined', 'tok_timeout'] as const
 export type PaymentToken = (typeof PAYMENT_TOKENS)[number]
@@ -41,6 +40,7 @@ export function mapPurchaseError(err: unknown, item: CatalogItem): string {
 }
 
 export function PurchaseDialog({ item, onPurchase, onClose }: PurchaseDialogProps) {
+  const DEV_LOGIN = isDevLoginEnabled()
   const [idempotencyKey] = useState(() => generateIdempotencyKey())
   const [paymentToken, setPaymentToken] = useState<PaymentToken | ''>(DEV_LOGIN ? 'tok_ok' : '')
   const [purchasing, setPurchasing] = useState(false)

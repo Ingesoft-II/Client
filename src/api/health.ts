@@ -1,3 +1,5 @@
+import { getApiUrl } from '../config/runtime'
+
 export const HEALTH_PATH = '/actuator/health'
 export const LATENCY_SAMPLES = 3
 export const DEFAULT_LATENCY_MS = 50
@@ -17,7 +19,7 @@ function median(values: number[]): number | null {
 export function createLatencyMeasurer(
   fetchImpl: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch> = fetch
 ): LatencyMeasurer {
-  const baseUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '')
+  const baseUrl = getApiUrl()
 
   return {
     async measure(): Promise<number | null> {

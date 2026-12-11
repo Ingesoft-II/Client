@@ -1,0 +1,39 @@
+# Despliegue Docker del cliente web (Killer Protocol).
+#
+# ============================================================================
+# LA IMAGEN NO CONTIENE SECRETOS NI VALORES DE CONFIGURACIÓN.
+#
+# Despliegue con la imagen publicada
+#   docker compose pull
+#   docker compose up -d
+#
+# PRUEBA LOCAL SIN GHCR: construye la imagen y dale el nombre que espera este
+# archivo, y el compose la usará tal cual (no intentará descargarla):
+#   docker build -t ghcr.io/ingesoft-ii/client:latest .
+#   docker compose up -d
+#
+# La app queda en http://localhost:5173
+#
+
+services:
+  client:
+    image: ${CLIENT_IMAGE:-ghcr.io/ingesoft-ii/client:latest}
+    container_name: client
+    ports:
+      - "${CLIENT_HOST_PORT:-5174}:80"
+    volumes:
+      - ${CLIENT_ENV_FILE:-../Accounts-microservice/env.properties}:/app/env.properties:ro
+    networks:
+      - accounts
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+networks:
+  accounts:
+    name: ${CUENTAS_NETWORK:-accounts-microservice_default}
+    external: false

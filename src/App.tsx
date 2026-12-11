@@ -11,8 +11,9 @@ import { createShopApi } from './api/shop'
 import { createModerationApi } from './api/moderation'
 import { AuthProvider } from './auth/AuthProvider'
 import { createTokenStore } from './auth/tokenStore'
+import { getApiUrl } from './config/runtime'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
+const API_URL = getApiUrl()
 
 const queryClient = new QueryClient({
   defaultOptions: {
